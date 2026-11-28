@@ -240,6 +240,48 @@ prod set also goes to a **Grafana Cloud free stack** (10k active series, 50 GB l
   at warn and up. Traces: Tempo, failed ones only. (The exact suffixes Grafana's OTLP gateway adds, e.g. `_ratio` or
   `_seconds`, are read off the stack once data arrives.)
 
+### Paging from outside (CARD-214)
+
+Home's Grafana pages through home. When home is down that is silent, so the same rules also live in Grafana Cloud
+(Pushover from there), plus the box's own pages (main `internal/watch`, contract §5 `WATCH_PUSHOVER_*`).
+
+- **The rules are generated, never hand-written**: `python3 observability/grafana_cloud_rules.py --write` makes
+  `grafana-cloud/alert-rules.json` from `grafana/provisioning/alerting/rules.yaml` (the rules in its `CARRIED` list) plus
+  five cloud-only rules (main silent, the dead-man's switch, a Pi not connected, storefront errors, storefront outbox
+  age). A carried rule that reads a series outside `otel-cloud.yaml`'s allowlist stops the script (it is never sent
+  silently); `--check` and `tests/test_cloud_alert_rules.py` fail when the committed file is stale. Edit a home rule or the
+  allowlist, rerun `--write`, commit both.
+- **Settings** (a window or threshold is never in a rule): `grafana_cloud_rules.py` `SETTINGS`; change one with
+  `--set NAME=VALUE` or `QUICC_CLOUD_ALERT_<NAME>` and regenerate, or change the default and commit. `MAIN_SILENT_WINDOW` 5m,
+  `DEADMAN_WINDOW` 5m, `PI_OFFLINE_FOR` 5m, `STOREFRONT_ERRORS_WINDOW` 10m / `_MAX` 0, `STOREFRONT_OUTBOX_AGE_S` 120 /
+  `_FOR` 2m, `EVAL_INTERVAL_S` 60, `REPEAT_INTERVAL` 1h, `DATASOURCE_UID` `grafanacloud-prom` (UNKNOWN: read it off the
+  stack), `FOLDER_UID`, `CONTACT_POINT`, `PUSHOVER_DEVICE`.
+- **Owner step, once (the lead sits with him; nothing here is applied by a script).** Grafana Cloud > your stack. The
+  endpoints are Grafana's alerting provisioning API on the stack's Grafana URL (`https://<stack>.grafana.net`), with a
+  service-account token (Administration > Users and access > Service accounts, role Editor; UNKNOWN: the exact menu
+  wording, read it off the stack). With `GRAFANA=https://<stack>.grafana.net`, `TOKEN=<token>`, and the app token / user key
+  of the Pushover app already used at home (`PUSHOVER_APP_TOKEN`, `PUSHOVER_USER_KEY`; they never go in the repo):
+  1. The folder: `POST $GRAFANA/api/folders` body `{"uid":"quicc-prod","title":"Quicc prod"}`.
+  2. The contact point: `jq '.contactPoint' grafana-cloud/alert-rules.json | envsubst | curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' $GRAFANA/api/v1/provisioning/contact-points -d @-`
+     (type `pushover`; its fields are apiToken, userKey, priority, sound; the same fields as home's `contactpoints.yaml`).
+  3. The rules, one group at a time: for each `i`, `jq ".ruleGroups[$i]" grafana-cloud/alert-rules.json | curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$GRAFANA/api/v1/provisioning/folder/quicc-prod/rule-groups/<the group's title, URL-encoded>" -d @-`
+     (the body is `{title, interval, rules[]}`; rerunning it updates the group in place).
+  4. The policy: `jq '.policy' grafana-cloud/alert-rules.json | curl -X PUT ... $GRAFANA/api/v1/provisioning/policies`.
+     It REPLACES the stack's whole notification policy tree: fine on a new free stack, read the existing one first
+     (`GET` the same URL) if it has been used.
+  5. In the UI: Alerting > Alert rules: the five groups show; "Test" the contact point once (Alerting > Contact points).
+  6. Prove it: pause the home collector for 6 minutes (the lead's step, in the drill window): "no data from home's
+     collector" and "prod main is down" page the phone; restart it and the FIXED page arrives.
+  UNKNOWN until done on the real stack: the datasource uid, whether the OTLP gateway's metric names carry the `_total` /
+  unit suffixes the rules assume (the list above says the same: read the real names off the stack once data arrives and
+  correct `PROMQL_WORDS` / the rules in home's file if they differ).
+- **The box's pages** (the watcher; needs the keys in the box's `.env`): home's lease lapsed, the box took over, a takeover
+  failed, Hermes or the storefront did not come up, home in `store_down` for 5 minutes. Once per incident. See spec main
+  §8.93 "Paging from outside".
+- **Home or the box goes quiet**: the watcher pings `WATCH_HEARTBEAT_URL` (a free Healthchecks.io check, period 1 min,
+  grace 5 min, its notification = Pushover) and the check pages when the pings stop. Home's collector going quiet is the
+  Grafana Cloud dead-man's rule above.
+
 ## Long-term efficiency (1 year)
 
 The owner (2026-11-18): **"I thought we were keeping efficiency metrics too, so we can test new features and how their
