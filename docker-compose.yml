@@ -18,17 +18,28 @@ x-traefik-defaults: &traefik-defaults
 
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.117.0
+    # 0.120.0 (from 0.117.0, CARD-213): the first release with the `interval` processor the cloud pipelines use. The
+    # standby box's collector (deploy/standby/docker-compose.standby.yml) runs the same image.
+    image: otel/opentelemetry-collector-contrib:0.120.0
     container_name: quicc-otel-collector
     restart: unless-stopped
-    command: ["--config=/etc/otelcol/config.yaml"]
+    # Two files, merged: home's own pipelines, then the filtered cloud pipelines (otel-cloud.yaml, shared with the box).
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/cloud.yaml"]
     environment:
+      # Grafana Cloud (CARD-213, README "Grafana Cloud"), from Doppler obv. Unset = the cloud copy goes to a dead local
+      # port and is dropped; home's own pipelines never wait on it. (The collector does not default an EMPTY variable,
+      # so the defaults live here.)
+      GRAFANA_CLOUD_OTLP_ENDPOINT: "${GRAFANA_CLOUD_OTLP_ENDPOINT:-http://127.0.0.1:9}"
+      GRAFANA_CLOUD_OTLP_AUTH: "${GRAFANA_CLOUD_OTLP_AUTH:-not-set}"
+      CLOUD_METRICS_INTERVAL: "${CLOUD_METRICS_INTERVAL:-60s}"
+      CLOUD_TRACE_DECISION_WAIT: "${CLOUD_TRACE_DECISION_WAIT:-10s}"
       # Bearer token that apps must send on every OTLP HTTP request. Injected
       # from the `obv` Doppler project by `doppler run` (see Taskfile); the same
       # token is copied into main/agent/ingest by the console's OTLP sync.
       OTLP_BEARER_TOKEN: "${OTLP_BEARER_TOKEN:-}"
     volumes:
       - ./otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+      - ./otel-cloud.yaml:/etc/otelcol/cloud.yaml:ro
     ports:
       # BIND_ADDR=127.0.0.1 (Doppler: obv) keeps these off the public net;
       # dev boxes without Traefik can still reach the Collector directly.
@@ -82,8 +93,9 @@ services:
       - "--storage.tsdb.path=/prometheus"
       - "--web.enable-remote-write-receiver"
       - "--enable-feature=exemplar-storage"
-      # Bounded: the home server's disk also holds prod Postgres.
-      - "--storage.tsdb.retention.time=30d"
+      # Bounded: the home server's disk also holds prod Postgres. 1 week (DEC-214, 2026-11-28; was 30d): Grafana Cloud
+      # keeps the filtered prod set a week too; longer history waits for Victoria on the NAS (the Infra plan, CARD-224).
+      - "--storage.tsdb.retention.time=7d"
       - "--storage.tsdb.retention.size=8GB"
     volumes:
       - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro

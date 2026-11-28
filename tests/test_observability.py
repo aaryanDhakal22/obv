@@ -429,11 +429,12 @@ def test_the_1_year_rules_check_and_their_own_unit_test_passes():
 LOKI = yaml.safe_load((OBS / "loki.yaml").read_text())
 
 
-def test_loki_keeps_full_a_day_digest_a_week_the_rest_30_days():
+def test_loki_keeps_full_a_day_digest_a_week_the_rest_a_week():
     """The UI telemetry's retention (agent N, 2026-11-17): {detail="full"} 24h, {detail="digest"} 168h, the rest
-    720h; the compactor deletes; `detail` is an index label (a selector on a non-label never matches)."""
+    168h (DEC-214, 2026-11-28: the home stack keeps 1 week; was 720h); the compactor deletes; `detail` is an index label
+    (a selector on a non-label never matches)."""
     lim = LOKI["limits_config"]
-    assert lim["retention_period"] == "720h"
+    assert lim["retention_period"] == "168h"
     streams = {s["selector"]: s["period"] for s in lim["retention_stream"]}
     assert streams == {'{detail="full"}': "24h", '{detail="digest"}': "168h"}
     assert LOKI["compactor"]["retention_enabled"] is True

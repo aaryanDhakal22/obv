@@ -34,7 +34,7 @@ processors:
   resource:
     attributes:
       - key: collector.version
-        value: "0.117.0"
+        value: "0.120.0"
         action: insert
       # The SDKs (semconv >= 1.27) send deployment.environment.name; every
       # dashboard, alert rule, Loki index label and Tempo dimension keys on

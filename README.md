@@ -12,7 +12,7 @@ It's **deployable on its own** (nothing here depends on the rest of the Quicc re
 |---|---|---|
 | `quicc-otel-collector` | OTLP ingress for apps. Fans out to Tempo (traces), Loki (logs), Prometheus (metrics). | `4317` gRPC, `4318` HTTP |
 | `quicc-tempo` | Trace storage (7-day retention, local filesystem). | `3200` HTTP API |
-| `quicc-loki` | Log storage with OTLP ingest enabled (30 days; the UI telemetry 1 day detailed / 7 days digest, see Retention). | `3100` |
+| `quicc-loki` | Log storage with OTLP ingest enabled (7 days; the UI telemetry 1 day detailed / 7 days digest, see Retention). | `3100` |
 | `quicc-prometheus` | Metrics storage. Receives via `remote_write` from the Collector. Exemplars enabled. | `9090` |
 | `quicc-prometheus-longterm` | The efficiency roll-ups kept 1 year (hourly recording rules over the main Prometheus by remote read; nothing raw). Grafana datasource **Prometheus (1 year)**. | `9091` (host) → 9090 |
 | `quicc-grafana` | UI. Datasources and dashboards provisioned. | `3001` (host) → 3000 (container) — 3001 avoids colliding with other local dev UIs on 3000 |
@@ -108,12 +108,18 @@ The Postgres reporting datasources from the first version are gone; `datasources
 
 | Signal | Kept | Where it is set |
 |---|---|---|
-| Logs (everything else) | 30 days | `loki.yaml` `limits_config.retention_period: 720h` (compactor `retention_enabled`) |
+| Logs (everything else) | **7 days** (was 30 days until DEC-214, 2026-11-28) | `loki.yaml` `limits_config.retention_period: 168h` (compactor `retention_enabled`) |
 | UI telemetry, **detailed** (`detail="full"`) | **1 day** | `loki.yaml` `retention_stream` `{detail="full"}` 24h |
 | UI telemetry, **digest** (`detail="digest"`) | **7 days** | `loki.yaml` `retention_stream` `{detail="digest"}` 168h |
 | Traces | 7 days | `tempo.yaml` |
-| Metrics | 30 days or 8 GB, whichever first | `docker-compose.yml` Prometheus flags (unchanged) |
+| Metrics | **7 days** or 8 GB, whichever first (was 30 days until DEC-214) | `docker-compose.yml` Prometheus flags |
+| Grafana Cloud (the filtered prod copy) | 1 week asked (the free stack keeps 14 days; set its retention to 7 days if the plan allows) | `otel-cloud.yaml` (below: Grafana Cloud) |
 | Efficiency roll-ups (`eff:*`, hourly) | **1 year** (400 days or 2 GB) | `prometheus-longterm` (below: Long-term efficiency) |
+
+**1 week (DEC-214, 2026-11-28).** The home stack keeps a week of everything (before: logs and metrics 30 days, traces
+already 7 days). What the 30-day panels show now: Reliability's 30-day uptime and Fleet's "newest version seen over 30 days"
+read at most the last 7 days. Longer history (up to 5 months) waits for Victoria on the NAS (the Infra plan, CARD-224).
+The 1-year efficiency roll-ups are unaffected (their own Prometheus, hourly rules over 1-hour windows).
 
 **The UI telemetry (2026-11-17, agent N; the owner: "save all detailed logs for the day and maybe only save some or
 condense it by removing fluff and save it for a week. we can always cycle a week to maintain storage").** The call
@@ -186,6 +192,53 @@ Loki restarts in a few seconds; OTLP senders retry. The Collector restarting at 
 center (the next release after 1.0.12) and the Pi (the agent release with the digest) send it; until then the old
 `quicc.ui` lines keep the 30 days. To undo: `git revert` the commit and run step 2 again (lines already written with
 `detail` then simply keep the 30 days).
+
+## Grafana Cloud: the filtered prod copy (CARD-213)
+
+So that the owner is paged and can debug while home is down (ARTIFACTS-PLAN.md section 1.6, DEC-214), a small, filtered
+prod set also goes to a **Grafana Cloud free stack** (10k active series, 50 GB logs, 50 GB traces a month). Home measured
+19,426 prod series on 2026-11-28 (histogram buckets x labels x container ids), so the filtering happens before sending.
+
+- **Who filters:** the collector. `otel-cloud.yaml` holds the cloud pipelines (`traces/cloud`, `metrics/cloud`,
+  `logs/cloud`); the home collector loads it as a second `--config` beside `otel-collector-config.yaml`, whose own
+  pipelines are untouched and still get everything. The standby box runs a small collector (`deploy/standby/`,
+  `otel-collector-box.yaml` + a byte-for-byte copy of `otel-cloud.yaml`) with only the cloud pipelines, for when home
+  is down and `otlp.quiccpos.com` reaches the box through the tunnel. Change the filters in `otel-cloud.yaml` here, then
+  `cp observability/otel-cloud.yaml deploy/standby/otel-cloud.yaml` (a test on each side refuses copies that differ).
+- **What goes:** prod only (`filter/only_prod`); logs at warn and up (`filter/warn_and_up`); the ~40 health metrics of
+  `filter/health_metrics_only` (no histogram) with per-container labels dropped (`transform/cloud_labels`: the series
+  labels are `job` = service.name, `deployment_environment`, `tenant`, `location`, `site` when the app sets
+  `quicc.site`, and each metric's own attributes); one point per series a minute (`interval/cloud`); traces only when
+  one of their spans is an error (`tail_sampling/only_failed`). On the modelled prod sample (`tests/cloud_sample.py`,
+  ~20k series unfiltered) the cloud gets about 270 series (the test's bound: under 1,000).
+- **A slow or dead Grafana never holds up home:** the cloud exporter sits behind its own batch processor and queue; a
+  full queue drops cloud copies only (tested with a Grafana that never answers and with none set).
+- **Settings** (env on the collector; Doppler `obv` for the two secrets; defaults in `docker-compose.yml` because the
+  collector does not default an empty variable):
+
+| Setting | Default | What |
+|---|---|---|
+| `GRAFANA_CLOUD_OTLP_ENDPOINT` | `http://127.0.0.1:9` (nothing leaves) | the stack's OTLP gateway, e.g. `https://otlp-gateway-prod-us-east-0.grafana.net/otlp` |
+| `GRAFANA_CLOUD_OTLP_AUTH` | `not-set` | base64 of `<instance id>:<access policy token>` (sent as `Authorization: Basic ...`); a secret |
+| `CLOUD_METRICS_INTERVAL` | `60s` | how often each series' point is sent |
+| `CLOUD_TRACE_DECISION_WAIT` | `10s` | how long a trace is held before it is judged |
+
+- **Series CARD-214 can alert on** (Prometheus names in Grafana Cloud; each with `deployment_environment="prod"`):
+  main up = `sse_clients_active` present (absent for 5 min = main down), `main_info`, `main_panics_total`; the Pi
+  connected = `sse_connected` per `tenant`, `agent_info`, `agent_uptime_seconds` (resets), `agent_panics_total`,
+  `agent_sd_errors`, `agent_disk_free*`; printers = `printer_status` (0 = down) per printer, `orders_print_failed_total`;
+  orders = `orders_placements_total` (orders / min; `result="expired"`), `orders_placements_sweeps_total`,
+  `orders_refusals_total`, `orders_unacked`, `outbox_events_failed_total`, `outbox_events_pending`,
+  `sse_events_broadcast_total{event_type="order",result="no_subscribers"}`, `floor_events_received_total`,
+  `rpc_timeouts_total`, `rpc_offline_total`; payments = `terminal_payments_total{result!~"ok|duplicate|manager_required"}`,
+  `card_holds_failed_total`, `callcenter_card_attempts_total` (stage, outcome, store), `money_flags_total`,
+  `dayclose_z_difference_cents`; floor sync = `floor_sync_backlog`, `floor_sync_oldest_age*{class="money"}`,
+  `floor_orders_open`, `terminal_connected` per device; hub = `hub_info`, `hub_agent_up`, `hub_feed_stalled`,
+  `hub_feed_lag_seconds`; Hermes = `callcenter_main_up`, `callcenter_build_info`; storefront = `storefront_errors_total`,
+  `storefront_outbox_waiting`, `storefront_outbox_oldest_age`. "No data from home for 5 min" (the dead-man's switch) =
+  `absent_over_time(sse_clients_active{deployment_environment="prod"}[5m])`. Logs: Loki, `{deployment_environment="prod"}`
+  at warn and up. Traces: Tempo, failed ones only. (The exact suffixes Grafana's OTLP gateway adds, e.g. `_ratio` or
+  `_seconds`, are read off the stack once data arrives.)
 
 ## Long-term efficiency (1 year)
 

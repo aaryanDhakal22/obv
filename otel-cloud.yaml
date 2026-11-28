@@ -1,0 +1,171 @@
+# The cloud pipelines (CARD-213, DEC-214; ARTIFACTS-PLAN.md section 1.6): the small, filtered prod set that goes to
+# Grafana Cloud's free stack, so the owner is paged and can debug while home is down.
+#
+# ONE file, loaded by BOTH collectors as a second --config (the collector merges the files; maps merge, lists replace):
+#   home: observability/docker-compose.yml   --config=otel-collector-config.yaml --config=otel-cloud.yaml
+#   box:  deploy/standby/docker-compose.standby.yml  --config=otel-collector-box.yaml --config=otel-cloud.yaml
+# deploy/standby/otel-cloud.yaml is a byte-for-byte copy (the box gets its files from the ops repo); a test on each side
+# refuses a copy that differs. Edit this one, then `cp observability/otel-cloud.yaml deploy/standby/otel-cloud.yaml`.
+#
+# What each side must define for this file (both do): the receiver `otlp` and the processor `memory_limiter`.
+# This file adds only `*/cloud` pipelines: home's traces / metrics / logs pipelines are untouched and still get
+# everything (the receiver fans out; a pipeline that changes data works on its own copy).
+#
+# What leaves home: prod only (only_prod), logs at warn and up (warn_and_up), the health series of the allowlist below
+# with per-container labels dropped (health_metrics_only, cloud_labels), one point per series a minute (interval/cloud),
+# and only the traces that hold an error (only_failed). Proven under 1,000 series on a modelled prod sample of ~20k
+# (observability/tests/test_cloud_pipelines.py). Settings (env, with defaults; README "Grafana Cloud"):
+#   GRAFANA_CLOUD_OTLP_ENDPOINT   the stack's OTLP gateway (unset = a dead local port: nothing leaves, home is unaffected)
+#   GRAFANA_CLOUD_OTLP_AUTH       base64 of "<instance id>:<token>" (Basic auth; Doppler obv, never committed)
+#   CLOUD_METRICS_INTERVAL        how often a series' point is sent (60s)
+#   CLOUD_TRACE_DECISION_WAIT     how long a trace is held before it is judged failed or not (10s)
+
+processors:
+  # prod only: everything else (dev, staging, grace's test runs, unlabelled) stays home. The SDKs send
+  # deployment.environment.name; the home pipelines' `resource` copies it to deployment.environment: either counts.
+  filter/only_prod:
+    error_mode: ignore
+    traces:
+      span:
+        - 'resource.attributes["deployment.environment"] != "prod" and resource.attributes["deployment.environment.name"] != "prod"'
+    metrics:
+      datapoint:
+        - 'resource.attributes["deployment.environment"] != "prod" and resource.attributes["deployment.environment.name"] != "prod"'
+    logs:
+      log_record:
+        - 'resource.attributes["deployment.environment"] != "prod" and resource.attributes["deployment.environment.name"] != "prod"'
+
+  # Logs at warn and up. A record with no severity number counts by its text (WARN / ERROR / FATAL / PANIC ...).
+  filter/warn_and_up:
+    error_mode: ignore
+    logs:
+      log_record:
+        - 'severity_number < SEVERITY_NUMBER_WARN and not IsMatch(severity_text, "(?i)^(warn|warning|error|fatal|panic|crit|critical|alert|emerg|emergency)$")'
+
+  # The health series (OTLP names, before Prometheus adds _total / unit suffixes). Each line: where it comes from and
+  # what it answers. No histogram is here on purpose (latency, sync timing, keystrokes stay home).
+  filter/health_metrics_only:
+    error_mode: ignore
+    metrics:
+      include:
+        match_type: strict
+        metric_names:
+          # main up (absent = down) and what it runs
+          - sse.clients.active            # main: streams open (home's "main reports nothing" rule)
+          - main.info                     # main: version
+          - main.panics                   # main: recovered panics, per where
+          # orders moving
+          - orders.placements             # main: placements per result (orders / min; expired)
+          - orders.placements.sweeps      # main: expired / voided by the sweeper
+          - orders.refusals               # main: orders refused, per reason
+          - orders.unacked                # main: orders the Pi has not taken
+          - outbox.events.failed          # main: dispatch failures
+          - outbox.events.pending         # main: outbox backlog
+          - sse.events.broadcast          # main: order frames with no subscriber (no Pi listening)
+          - floor.events.received         # main: floor events per type (orders, payments, voids)
+          - rpc.timeouts                  # main: duplex RPC timeouts per type
+          - rpc.offline                   # main: RPC to a Pi that is not connected
+          # money
+          - card_holds.failed             # main: card holds that failed, per op
+          - money.flags                   # main: the money check's flags
+          # the Pi connected, its printers, its terminals
+          - sse.connected                 # agent: its stream to main is open
+          - agent.info                    # agent: version
+          - agent.uptime.seconds          # agent: restarts (resets)
+          - agent.panics                  # agent: recovered panics
+          - agent.sd.errors               # agent: SD card errors
+          - agent.disk.free               # agent: disk left
+          - printer.status                # agent: 1 = up, 0 = down, per printer
+          - orders.print.failed           # agent: tickets that did not print
+          - terminal.connected            # agent: each Centurion connected
+          - terminal.payments             # agent: payments per result (payment failures)
+          - floor.orders.open             # agent: open orders on the floor
+          - floor.sync.backlog            # agent: events waiting for main
+          - floor.sync.oldest_age         # agent: the oldest waiting event, per class (money)
+          - dayclose.z.difference.cents   # agent: the Z report's difference
+          # the hub (the store's callout box)
+          - hub.info
+          - hub.agent.up
+          - hub.feed.stalled
+          - hub.feed.lag.seconds
+          # Hermes (the call center) and the storefront
+          - callcenter.main.up            # Hermes reaches main
+          - callcenter.build.info         # Hermes: version
+          - callcenter.card.attempts      # Hermes: card stages per outcome (payment failures)
+          - storefront.errors             # storefront: 5xx / exceptions / upstream failures per route
+          - storefront.outbox.waiting     # storefront: orders waiting in its outbox
+          - storefront.outbox.oldest_age  # storefront: the oldest one
+
+  # Per-container labels off: a series must not change with each blue-green deploy or container. What stays as a label:
+  # service.name (Grafana's job), deployment.environment, tenant, location, quicc.site (home / box, when the app sets it
+  # in OTEL_RESOURCE_ATTRIBUTES) and each metric's own attributes, less the per-device / per-country / per-code ones of
+  # Hermes's card attempts (summed over them).
+  transform/cloud_labels:
+    error_mode: ignore
+    metric_statements:
+      - context: resource
+        statements:
+          - set(resource.attributes["deployment.environment"], resource.attributes["deployment.environment.name"]) where resource.attributes["deployment.environment"] == nil
+      - context: datapoint
+        statements:
+          - set(datapoint.attributes["deployment.environment"], resource.attributes["deployment.environment"]) where datapoint.attributes["deployment.environment"] == nil
+          - set(datapoint.attributes["tenant"], resource.attributes["tenant"]) where datapoint.attributes["tenant"] == nil and resource.attributes["tenant"] != nil
+          - set(datapoint.attributes["location"], resource.attributes["location"]) where datapoint.attributes["location"] == nil and resource.attributes["location"] != nil
+          - set(datapoint.attributes["site"], resource.attributes["quicc.site"]) where datapoint.attributes["site"] == nil and resource.attributes["quicc.site"] != nil
+          - delete_matching_keys(datapoint.attributes, "^(service\\.instance\\.id|service\\.version|host\\.name|host\\.id|container\\.id|process\\..*|telemetry\\..*|os\\..*)$")
+      - context: metric
+        statements:
+          - aggregate_on_attributes("sum", ["deployment.environment", "tenant", "location", "site", "stage", "outcome", "store"]) where metric.name == "callcenter.card.attempts"
+      - context: resource
+        statements:
+          - keep_keys(resource.attributes, ["service.name", "deployment.environment"])
+
+  # One point per series a minute (the SDKs send every 15-30 s): the last value of each gauge / cumulative counter.
+  interval/cloud:
+    interval: ${env:CLOUD_METRICS_INTERVAL:-60s}
+
+  # Only traces with an error span: the whole trace (every service's spans) is kept, the rest is dropped.
+  tail_sampling/only_failed:
+    decision_wait: ${env:CLOUD_TRACE_DECISION_WAIT:-10s}
+    num_traces: 20000
+    expected_new_traces_per_sec: 20
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+
+  batch/cloud:
+    timeout: 10s
+    send_batch_size: 1024
+
+exporters:
+  # Grafana Cloud's OTLP gateway (the stack's "OpenTelemetry" tile gives both values). The batch processor in front of
+  # it means a slow or dead Grafana never holds up the receiver or home's own pipelines; a full queue drops the oldest
+  # cloud copy, never anything of home's.
+  otlphttp/grafana_cloud:
+    endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT:-http://127.0.0.1:9}
+    headers:
+      Authorization: "Basic ${env:GRAFANA_CLOUD_OTLP_AUTH:-not-set}"
+    timeout: 10s
+    sending_queue:
+      enabled: true
+      queue_size: 200
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 300s
+
+service:
+  pipelines:
+    traces/cloud:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/only_prod, tail_sampling/only_failed, batch/cloud]
+      exporters: [otlphttp/grafana_cloud]
+    metrics/cloud:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/only_prod, filter/health_metrics_only, transform/cloud_labels, interval/cloud, batch/cloud]
+      exporters: [otlphttp/grafana_cloud]
+    logs/cloud:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/only_prod, filter/warn_and_up, batch/cloud]
+      exporters: [otlphttp/grafana_cloud]

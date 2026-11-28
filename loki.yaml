@@ -17,9 +17,10 @@ common:
       store: inmemory
 
 limits_config:
-  # Logs older than 30 days are deleted by the compactor (below); without it
-  # Loki keeps everything until the home server's disk is full.
-  retention_period: 720h
+  # Logs older than 1 week are deleted by the compactor (below); without it
+  # Loki keeps everything until the home server's disk is full. 1 week since DEC-214 (2026-11-28; was 720h = 30 days):
+  # longer history waits for Victoria on the NAS (the Infra plan, CARD-224).
+  retention_period: 168h
   # The UI telemetry (scope quicc.ui: the call center's agents and Centurion's cashiers, agent N 2026-11-17, the
   # owner: "save all detailed logs for the day and ... condense it ... and save it for a week"). The apps write two
   # streams, told apart by the `detail` resource attribute (an index label below): every event in detail="full",
