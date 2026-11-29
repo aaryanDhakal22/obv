@@ -193,6 +193,39 @@ center (the next release after 1.0.12) and the Pi (the agent release with the di
 `quicc.ui` lines keep the 30 days. To undo: `git revert` the commit and run step 2 again (lines already written with
 `detail` then simply keep the 30 days).
 
+## Dev telemetry trim (CARD-216)
+
+Measured 2026-11-28: dev = ~162k series and ~80M spans a day (grace's test runs: a tenant `t-<tag>` and fresh
+container ids per test) against prod's ~19k series and ~1.5M spans: most of this server's observability disk. The
+**home collector** trims dev only (`otel-collector-config.yaml`): dev goes through its own `traces/dev`, `metrics/dev`,
+`logs/dev` pipelines; every other environment (prod, staging, unlabelled) goes through the original pipelines with one
+added filter (`filter/not_dev`) that drops dev, so what they keep is unchanged. The cloud pipelines and the box are not
+touched (the cloud takes prod only). Dev is the `deployment.environment` resource attribute (the SDKs send
+`deployment.environment.name`, copied by the `resource` processor; dev services run with `APP_ENV=dev`).
+
+- **Traces:** `DEV_TRACE_SAMPLE_PERCENT` of dev traces kept, whole traces (a hash of the trace id).
+- **Logs:** dev records below `DEV_LOG_MIN_SEVERITY` dropped (13 = warn); a record with no severity number is judged by its text.
+- **Metrics:** dev loses the per-run labels (resource and point level): tenant / location / store / site whose value
+  matches `DEV_METRIC_DROP_VALUES` (`^t-`: the per-test tenants) and label names matching `DEV_METRIC_DROP_LABELS`
+  (service instance id, host, container, k8s, process, os). Series that become the same are one series, sent every
+  `DEV_METRICS_INTERVAL` with the last value (`interval/dev`).
+
+| Setting | Default | What |
+|---|---|---|
+| `DEV_TELEMETRY_ENV` | `dev` | which `deployment.environment` is trimmed |
+| `DEV_TRACE_SAMPLE_PERCENT` | `2` | percent of dev traces kept (100 = no sampling) |
+| `DEV_LOG_MIN_SEVERITY` | `13` | lowest OTLP severity number a dev log keeps (1 = all) |
+| `DEV_METRIC_DROP_VALUES` | `^t-` | regex: a dev tenant / location / store / site label with a matching value is dropped |
+| `DEV_METRIC_DROP_LABELS` | instance / host / container / k8s / process / os keys | regex of dev label names dropped |
+| `DEV_METRICS_INTERVAL` | `60s` | one point per dev series this often |
+
+Defaults live in the config and in `docker-compose.yml` (the collector does not default an empty variable); a test
+keeps the two equal. **Reading the effect after a day:** series count `curl -s 'localhost:9090/api/v1/status/tsdb' | jq
+.data.headStats.numSeries` (or `count({__name__=~".+"})` in Grafana Explore) and per environment
+`count by (deployment_environment) ({__name__=~".+"})`; spans a day from Tempo's metrics or `sum(increase(otelcol_receiver_accepted_spans_total[1d]))`
+against `otelcol_exporter_sent_spans_total` on `:8888`. Expect dev's series well under the 162k and spans near 2 %.
+Old dev data ages out with the 1-week retention; nothing is deleted.
+
 ## Grafana Cloud: the filtered prod copy (CARD-213)
 
 So that the owner is paged and can debug while home is down (ARTIFACTS-PLAN.md section 1.6, DEC-214), a small, filtered

@@ -33,6 +33,14 @@ services:
       GRAFANA_CLOUD_OTLP_AUTH: "${GRAFANA_CLOUD_OTLP_AUTH:-not-set}"
       CLOUD_METRICS_INTERVAL: "${CLOUD_METRICS_INTERVAL:-60s}"
       CLOUD_TRACE_DECISION_WAIT: "${CLOUD_TRACE_DECISION_WAIT:-10s}"
+      # The dev trim (CARD-216, README "Dev telemetry trim"): dev only; prod and staging pass untouched. Defaults here
+      # because the collector does not default an EMPTY variable.
+      DEV_TELEMETRY_ENV: "${DEV_TELEMETRY_ENV:-dev}"
+      DEV_TRACE_SAMPLE_PERCENT: "${DEV_TRACE_SAMPLE_PERCENT:-2}"
+      DEV_LOG_MIN_SEVERITY: "${DEV_LOG_MIN_SEVERITY:-13}"
+      DEV_METRICS_INTERVAL: "${DEV_METRICS_INTERVAL:-60s}"
+      DEV_METRIC_DROP_VALUES: "${DEV_METRIC_DROP_VALUES:-^t-}"
+      DEV_METRIC_DROP_LABELS: "${DEV_METRIC_DROP_LABELS:-^(service[.]instance[.]id|host[.]name|host[.]id|container[.].*|k8s[.].*|process[.].*|os[.].*)}"
       # Bearer token that apps must send on every OTLP HTTP request. Injected
       # from the `obv` Doppler project by `doppler run` (see Taskfile); the same
       # token is copied into main/agent/ingest by the console's OTLP sync.

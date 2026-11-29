@@ -75,12 +75,14 @@ def test_home_pipelines_are_unchanged():
     """Home's own traces / metrics / logs pipelines still take everything to Tempo / Prometheus / Loki: the cloud file
     only adds */cloud pipelines (and the merge of the two files keeps home's lists, maps merge)."""
     p = HOME["service"]["pipelines"]
-    assert p == {
-        "traces": {"receivers": ["otlp"], "processors": ["memory_limiter", "resource", "batch"], "exporters": ["otlp/tempo"]},
-        "metrics": {"receivers": ["otlp"], "processors": ["memory_limiter", "resource", "batch"],
-                    "exporters": ["prometheusremotewrite"]},
-        "logs": {"receivers": ["otlp"], "processors": ["memory_limiter", "resource", "batch"], "exporters": ["otlphttp/loki"]},
-    }
+    # the dev trim (CARD-216, test_dev_trim.py) added one filter that drops dev; prod / staging keep everything else
+    assert p["traces"] == {"receivers": ["otlp"], "processors": ["memory_limiter", "resource", "filter/not_dev", "batch"],
+                           "exporters": ["otlp/tempo"]}
+    assert p["metrics"] == {"receivers": ["otlp"], "processors": ["memory_limiter", "resource", "filter/not_dev", "batch"],
+                            "exporters": ["prometheusremotewrite"]}
+    assert p["logs"] == {"receivers": ["otlp"], "processors": ["memory_limiter", "resource", "filter/not_dev", "batch"],
+                         "exporters": ["otlphttp/loki"]}
+    assert set(p) == {"traces", "metrics", "logs", "traces/dev", "metrics/dev", "logs/dev"}
     assert set(CLOUD["service"]) == {"pipelines"}, "the cloud file must not replace home's extensions / telemetry lists"
     assert set(CLOUD["service"]["pipelines"]) == {"traces/cloud", "metrics/cloud", "logs/cloud"}
     assert not set(CLOUD.get("receivers", {})) and not set(CLOUD.get("extensions", {}))
@@ -191,7 +193,9 @@ class Collector:
         pipes = {}
         if not box:
             pipes.update({"traces": {"exporters": ["file/home_traces"]}, "metrics": {"exporters": ["file/home_metrics"]},
-                          "logs": {"exporters": ["file/home_logs"]}})
+                          "logs": {"exporters": ["file/home_logs"]},
+                          "traces/dev": {"exporters": ["file/home_traces"]}, "metrics/dev": {"exporters": ["file/home_metrics"]},
+                          "logs/dev": {"exporters": ["file/home_logs"]}})
         if cloud_to_file:
             pipes.update({"traces/cloud": {"exporters": ["file/cloud_traces"]},
                           "metrics/cloud": {"exporters": ["file/cloud_metrics"]},
@@ -358,8 +362,10 @@ def test_otelcol_validates_home_and_box_configs():
 def test_each_exporter_receives_its_share(tmp_path):
     """Home's exporters get everything; the cloud gets prod only: warn-and-up logs, failed traces (whole), the health
     series without per-container labels, under 1,000 series, one point per series per interval."""
+    # the dev trim is off here (100 %, every severity, interval 1s): this test is about the cloud; test_dev_trim.py is the trim
     c = Collector(tmp_path, [HOME_CFG, CLOUD_CFG], {"OTLP_BEARER_TOKEN": TOKEN, "CLOUD_METRICS_INTERVAL": "3s",
-                                                     "CLOUD_TRACE_DECISION_WAIT": "1s"})
+                                                     "CLOUD_TRACE_DECISION_WAIT": "1s", "DEV_TRACE_SAMPLE_PERCENT": "100",
+                                                     "DEV_LOG_MIN_SEVERITY": "1", "DEV_METRICS_INTERVAL": "1s"})
     try:
         assert c.post("logs", logs_payload(), token=None) == 401, "the devices' token is still required"
         assert c.post("logs", logs_payload()) == 200
@@ -379,8 +385,10 @@ def test_each_exporter_receives_its_share(tmp_path):
         wait_until(lambda: span_names(c.read("cloud_traces")) == ["failed root (ok itself)", "print failed"], 30,
                    "the failed prod trace, whole")
 
-        want_home = sum(1 for _ in metric_points(sample)) + 5
+        want_home = sum(1 for _ in metric_points([sample[0], sample[2]])) + 5
         wait_until(lambda: sum(1 for _ in metric_points(c.read("home_metrics"))) >= want_home, 60, "home's metrics")
+        wait_until(lambda: any(r.get("deployment.environment") == "dev" for r, *_ in metric_points(c.read("home_metrics"))),
+                   30, "home's dev metrics")
         probe = lambda: [p for _, n, _, p in metric_points(c.read("cloud_metrics"))  # noqa: E731
                          if n == "orders.unacked" and _pattrs(p).get("tenant") == "interval-probe"]
         wait_until(lambda: any(p["asDouble"] == 5.0 for p in probe()), 30, "the interval's last value")
@@ -394,7 +402,7 @@ def test_each_exporter_receives_its_share(tmp_path):
         home_pts = list(metric_points(c.read("home_metrics")))
         assert {r.get("deployment.environment") for r, *_ in home_pts} >= {"prod", "dev", "staging"}
         assert any(k == "histogram" for _, _, k, _ in home_pts)
-        assert all("service.instance.id" in r for r, *_ in home_pts)
+        assert all("service.instance.id" in r for r, *_ in home_pts if r.get("deployment.environment") != "dev")
 
         # the cloud: prod health series only, no per-container label anywhere
         cloud = c.read("cloud_metrics")
@@ -490,7 +498,7 @@ def test_the_cloud_exporter_sends_basic_auth_and_only_prod(tmp_path):
 def test_home_never_waits_on_grafana(tmp_path, grafana):
     """A Grafana that accepts the connection and never answers, or none set at all (the default dead port): every post is
     answered at once and home's exporters still get everything."""
-    env = {"OTLP_BEARER_TOKEN": TOKEN}
+    env = {"OTLP_BEARER_TOKEN": TOKEN, "DEV_TRACE_SAMPLE_PERCENT": "100"}   # the dev trim off: this is about Grafana
     silent = None
     if grafana == "silent":
         silent = socket.socket()

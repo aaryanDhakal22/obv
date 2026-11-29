@@ -43,6 +43,75 @@ processors:
         from_attribute: deployment.environment.name
         action: insert
 
+  # ---- The dev trim (CARD-216). Measured 2026-11-28: dev = 162k series and ~80M spans a day (grace's test runs) against
+  # prod's 19k and 1.5M, most of this server's observability disk. Dev (the environment named by DEV_TELEMETRY_ENV)
+  # takes its own */dev pipelines below; every other environment (prod, staging, unlabelled) goes through the
+  # pipelines above with one added filter that drops dev only, so what they keep is what they always kept.
+  # Settings (env on the collector; defaults in docker-compose.yml; README "Dev telemetry trim"):
+  #   DEV_TELEMETRY_ENV           which deployment.environment is "dev"                      (dev)
+  #   DEV_TRACE_SAMPLE_PERCENT    percent of dev traces kept, whole traces by trace id       (2)
+  #   DEV_LOG_MIN_SEVERITY        lowest OTLP severity number a dev log keeps (13 = warn)    (13)
+  #   DEV_METRIC_DROP_LABELS      regex of dev label names (resource + point) dropped        (see below)
+  #   DEV_METRIC_DROP_VALUES      regex: a dev tenant / location / store / site label whose value matches is dropped (^t-)
+  #   DEV_METRICS_INTERVAL        one point per series this often for dev                    (60s)
+  # The resource processor above runs first in every pipeline, so deployment.environment is set whichever key the SDK sent.
+  filter/not_dev:
+    error_mode: ignore
+    traces:
+      span:
+        - 'resource.attributes["deployment.environment"] == "${env:DEV_TELEMETRY_ENV:-dev}"'
+    metrics:
+      datapoint:
+        - 'resource.attributes["deployment.environment"] == "${env:DEV_TELEMETRY_ENV:-dev}"'
+    logs:
+      log_record:
+        - 'resource.attributes["deployment.environment"] == "${env:DEV_TELEMETRY_ENV:-dev}"'
+
+  filter/only_dev:
+    error_mode: ignore
+    traces:
+      span:
+        - 'resource.attributes["deployment.environment"] != "${env:DEV_TELEMETRY_ENV:-dev}"'
+    metrics:
+      datapoint:
+        - 'resource.attributes["deployment.environment"] != "${env:DEV_TELEMETRY_ENV:-dev}"'
+    logs:
+      log_record:
+        - 'resource.attributes["deployment.environment"] != "${env:DEV_TELEMETRY_ENV:-dev}"'
+
+  # Whole traces by a hash of the trace id: a kept trace keeps every span of every service.
+  probabilistic_sampler/dev:
+    sampling_percentage: ${env:DEV_TRACE_SAMPLE_PERCENT:-2}
+
+  # Below the minimum severity goes (1 = keep all); a record with no severity number (0) is judged by its text: warn and up stay.
+  filter/dev_logs_min_severity:
+    error_mode: ignore
+    logs:
+      log_record:
+        - '${env:DEV_LOG_MIN_SEVERITY:-13} > 1 and ((severity_number > 0 and severity_number < ${env:DEV_LOG_MIN_SEVERITY:-13}) or (severity_number == 0 and not IsMatch(severity_text, "(?i)^(warn|warning|error|fatal|panic|crit|critical|alert|emerg|emergency)$")))'
+
+  # Per-test ids are what made 162k series: a tenant `t-<tag>` per test, a container / instance / process id per run.
+  # (The agent's tenant and location ride on the resource and become labels at the exporter, so both levels are cleaned.)
+  # Two series that become the same are one series after interval/dev (it keeps the last value).
+  transform/dev_labels:
+    error_mode: ignore
+    metric_statements:
+      - context: resource
+        statements:
+          - delete_matching_keys(resource.attributes, "${env:DEV_METRIC_DROP_LABELS:-^(service[.]instance[.]id|host[.]name|host[.]id|container[.].*|k8s[.].*|process[.].*|os[.].*)}")
+          - delete_key(resource.attributes, "tenant") where IsMatch(resource.attributes["tenant"], "${env:DEV_METRIC_DROP_VALUES:-^t-}")
+          - delete_key(resource.attributes, "location") where IsMatch(resource.attributes["location"], "${env:DEV_METRIC_DROP_VALUES:-^t-}")
+      - context: datapoint
+        statements:
+          - delete_matching_keys(datapoint.attributes, "${env:DEV_METRIC_DROP_LABELS:-^(service[.]instance[.]id|host[.]name|host[.]id|container[.].*|k8s[.].*|process[.].*|os[.].*)}")
+          - delete_key(datapoint.attributes, "tenant") where IsMatch(datapoint.attributes["tenant"], "${env:DEV_METRIC_DROP_VALUES:-^t-}")
+          - delete_key(datapoint.attributes, "location") where IsMatch(datapoint.attributes["location"], "${env:DEV_METRIC_DROP_VALUES:-^t-}")
+          - delete_key(datapoint.attributes, "store") where IsMatch(datapoint.attributes["store"], "${env:DEV_METRIC_DROP_VALUES:-^t-}")
+          - delete_key(datapoint.attributes, "site") where IsMatch(datapoint.attributes["site"], "${env:DEV_METRIC_DROP_VALUES:-^t-}")
+
+  interval/dev:
+    interval: ${env:DEV_METRICS_INTERVAL:-60s}
+
 exporters:
   otlp/tempo:
     endpoint: tempo:4317
@@ -71,17 +140,33 @@ service:
   pipelines:
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, resource, batch]
+      processors: [memory_limiter, resource, filter/not_dev, batch]
       exporters: [otlp/tempo]
 
     metrics:
       receivers: [otlp]
-      processors: [memory_limiter, resource, batch]
+      processors: [memory_limiter, resource, filter/not_dev, batch]
       exporters: [prometheusremotewrite]
 
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, resource, batch]
+      processors: [memory_limiter, resource, filter/not_dev, batch]
+      exporters: [otlphttp/loki]
+
+    # dev only, trimmed (CARD-216)
+    traces/dev:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, filter/only_dev, probabilistic_sampler/dev, batch]
+      exporters: [otlp/tempo]
+
+    metrics/dev:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, filter/only_dev, transform/dev_labels, interval/dev, batch]
+      exporters: [prometheusremotewrite]
+
+    logs/dev:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, filter/only_dev, filter/dev_logs_min_severity, batch]
       exporters: [otlphttp/loki]
 
   telemetry:
