@@ -147,10 +147,15 @@ def _collector(tmp_path, **env):
 def test_otelcol_validates_with_the_defaults_and_with_every_setting_changed():
     def validate(env: dict):
         envargs = [x for k, v in env.items() for x in ("-e", f"{k}={v}")]
-        return subprocess.run(["docker", "run", "--rm", "--network", "none", *envargs,
-                               "-v", f"{HOME_CFG}:/cfg/home.yaml:ro", "-v", f"{CLOUD_CFG}:/cfg/cloud.yaml:ro", IMG,
-                               "validate", "--config=/cfg/home.yaml", "--config=/cfg/cloud.yaml"],
-                              capture_output=True, text=True, timeout=120)
+        cmd = ["docker", "run", "--rm", "--network", "none", *envargs,
+               "-v", f"{HOME_CFG}:/cfg/home.yaml:ro", "-v", f"{CLOUD_CFG}:/cfg/cloud.yaml:ro", IMG,
+               "validate", "--config=/cfg/home.yaml", "--config=/cfg/cloud.yaml"]
+        # a validate takes ~1 s; nightly 20261202-030009 saw one `docker run` stall past 120 s on a loaded grace (config
+        # fine: the first call and the retry passed). A stalled docker is retried once; a real refusal is never retried.
+        try:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+        except subprocess.TimeoutExpired:
+            return subprocess.run(cmd, capture_output=True, text=True, timeout=120)
     r = validate({"OTLP_BEARER_TOKEN": TOKEN})
     assert r.returncode == 0, r.stdout + r.stderr
     r = validate({"OTLP_BEARER_TOKEN": TOKEN, "DEV_TELEMETRY_ENV": "test", "DEV_TRACE_SAMPLE_PERCENT": "0.5",
