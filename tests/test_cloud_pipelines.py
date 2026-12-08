@@ -5,8 +5,8 @@
 Pure checks: home's own pipelines are unchanged; the cloud pipelines have the named filters; the secrets come from env;
 the box's copy of otel-cloud.yaml is the same bytes; the home stack keeps 1 week.
 
-With Docker (the stack's own collector image, `--network host` on free loopback ports, never a bridge network: see
-test_observability.py's header): `otelcol validate` of home's and the box's config; a live collector fed sample
+With Docker (the stack's own collector image's binary, copied out once and run as a process on free loopback ports:
+otelcol() below): `otelcol validate` of home's and the box's config; a live collector fed sample
 telemetry (prod + dev + staging; logs at every level; an ok trace, a failed trace, a dev failed trace; the modelled prod
 metric sample of cloud_sample.py) with every exporter swapped for a file, asserting what each one received, that the
 cloud's metrics stay under 1,000 series and that a series gets one point per interval; the real Grafana exporter sends
@@ -16,6 +16,7 @@ home's; the box's collector refuses a request without the devices' token and fil
 from __future__ import annotations
 
 import base64
+import fcntl
 import gzip
 import json
 import os
@@ -176,20 +177,62 @@ def _get(url: str) -> int:
         return 0
 
 
+# The stack's own collector, run as a process, not a container (CARD-396). Every `docker run` here once went through
+# dockerd, and in a Warden (20261207-234123, the observability step's first minutes) dockerd answered none of four
+# `docker run`s inside 120 s while the other lanes started their containers; a validate takes ~1 s. The image's binary
+# is copied out once per image tag and kept (the only docker call left, and a one-off), so a run starts no container:
+# the tests are about the config files, and the binary is the image's own. `--network host` on free loopback ports was
+# what the containers used, so nothing about what they talk to changes.
+OTELCOL_CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "quicc-tests" / "otelcol"
+OTELCOL_IN_IMAGE = "/otelcol-contrib"     # the image's entrypoint
+
+
+def otelcol() -> Path:
+    """The collector binary of IMG, copied out of the image the first time any test asks (one worker copies, the others
+    wait on the lock) and kept under ~/.cache for the next runs."""
+    dest = OTELCOL_CACHE / IMG.replace("/", "_").replace(":", "_") / "otelcol-contrib"
+    if dest.exists():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest.parent / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if dest.exists():
+            return dest
+        name = f"tc-obs-otelcol-copy-{uuid.uuid4().hex[:8]}"
+        tmp = dest.with_name(f".{name}")
+        # a hang guard, not a speed bound: this is the one docker call, made once per image tag on a machine
+        subprocess.run(["docker", "create", "--network", "none", "--name", name, IMG], check=True, capture_output=True,
+                       timeout=900)
+        try:
+            subprocess.run(["docker", "cp", f"{name}:{OTELCOL_IN_IMAGE}", str(tmp)], check=True, capture_output=True,
+                           timeout=900)
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=900)
+        tmp.chmod(0o755)
+        os.replace(tmp, dest)
+    return dest
+
+
+def otelcol_validate(configs: list[Path], env: dict) -> subprocess.CompletedProcess:
+    """`otelcol validate` of these files with exactly this environment (as `docker run -e` gave it: nothing of ours
+    leaks in). A hang guard of 120 s: a validate takes about a second."""
+    return subprocess.run([str(otelcol()), "validate", *[f"--config={c}" for c in configs]],
+                          capture_output=True, text=True, timeout=120, env=dict(env))
+
+
 SINKS = ("home_traces", "home_metrics", "home_logs", "cloud_traces", "cloud_metrics", "cloud_logs")
 
 
 class Collector:
-    """The stack's collector image with the real config files plus a test overlay (ports, file sinks)."""
+    """The stack's collector (the image's binary, otelcol()) with the real config files plus a test overlay (ports,
+    file sinks)."""
 
     def __init__(self, tmp: Path, configs: list[Path], env: dict, *, box: bool = False, cloud_to_file: bool = True):
         self.dir = tmp
         self.out = tmp / "out"
         self.out.mkdir()
-        self.out.chmod(0o777)        # the image runs as uid 10001
-        tmp.chmod(0o755)
         self.http, hc, metrics = _free_port(), _free_port(), _free_port()
-        exporters = {f"file/{s}": {"path": f"/out/{s}.json", "flush_interval": "100ms"} for s in SINKS}
+        exporters = {f"file/{s}": {"path": str(self.out / f"{s}.json"), "flush_interval": "100ms"} for s in SINKS}
         pipes = {}
         if not box:
             pipes.update({"traces": {"exporters": ["file/home_traces"]}, "metrics": {"exporters": ["file/home_metrics"]},
@@ -210,21 +253,18 @@ class Collector:
                                "telemetry": {"metrics": {"level": "none"} if box else {"address": f"127.0.0.1:{metrics}"}}}}
         cfgdir = tmp / "cfg"
         cfgdir.mkdir()
-        cfgdir.chmod(0o755)
         args = []
         for i, c in enumerate(configs):
             shutil.copy(c, cfgdir / f"{i}.yaml")
-            args.append(f"--config=/cfg/{i}.yaml")
+            args.append(f"--config={cfgdir / f'{i}.yaml'}")
         (cfgdir / "overlay.yaml").write_text(yaml.safe_dump(overlay))
-        for f in cfgdir.iterdir():
-            f.chmod(0o644)
-        args.append("--config=/cfg/overlay.yaml")
-        self.name = f"tc-obs-otelcol-{uuid.uuid4().hex[:8]}"
-        envargs = [x for k, v in env.items() for x in ("-e", f"{k}={v}")]
-        subprocess.run(["docker", "run", "-d", "--rm", "--name", self.name, "--network", "host", *envargs,
-                        "-v", f"{cfgdir}:/cfg:ro", "-v", f"{self.out}:/out", IMG, *args],
-                       check=True, capture_output=True, timeout=120)
+        args.append(f"--config={cfgdir / 'overlay.yaml'}")
+        self.log = tmp / "otelcol.log"
+        with open(self.log, "wb") as log:
+            self.proc = subprocess.Popen([str(otelcol()), *args], stdout=log, stderr=subprocess.STDOUT, env=dict(env),
+                                         start_new_session=True)
         try:
+            # a hang guard: the process is ours, so a collector that stops says so at once (_gone)
             wait_until(lambda: _get(f"http://127.0.0.1:{hc}/") == 200 or self._gone(), 90, "the collector's health check")
             assert not self._gone(), f"the collector stopped:\n{self.logs()}"
         except BaseException:
@@ -233,14 +273,22 @@ class Collector:
             raise
 
     def _gone(self) -> bool:
-        return subprocess.run(["docker", "inspect", self.name], capture_output=True).returncode != 0
+        return self.proc.poll() is not None
 
     def logs(self) -> str:
-        r = subprocess.run(["docker", "logs", "--tail", "60", self.name], capture_output=True, text=True)
-        return (r.stdout + r.stderr)[-6000:]
+        try:
+            return "\n".join(self.log.read_text(errors="replace").splitlines()[-60:])[-6000:]
+        except OSError:
+            return ""
 
     def stop(self):
-        subprocess.run(["docker", "rm", "-f", self.name], capture_output=True)
+        if self.proc.poll() is None:
+            self.proc.terminate()
+            try:
+                self.proc.wait(timeout=15)
+            except subprocess.TimeoutExpired:
+                self.proc.kill()
+                self.proc.wait()
 
     def post(self, signal: str, body: dict, token: str | None = TOKEN) -> int:
         return _post(f"http://127.0.0.1:{self.http}/v1/{signal}", body, token)
@@ -339,22 +387,16 @@ def _unacked(value: float) -> dict:
 @needs_docker
 def test_otelcol_validates_home_and_box_configs():
     """`otelcol validate` of home's two files (with and without the Grafana variables) and the box's two files."""
-    def validate(cfgs: list[Path], env: dict) -> subprocess.CompletedProcess:
-        mounts = [x for c in cfgs for x in ("-v", f"{c}:/cfg/{c.parent.name}-{c.name}:ro")]
-        envargs = [x for k, v in env.items() for x in ("-e", f"{k}={v}")]
-        return subprocess.run(["docker", "run", "--rm", "--network", "none", *envargs, *mounts, IMG, "validate",
-                               *[f"--config=/cfg/{c.parent.name}-{c.name}" for c in cfgs]],
-                              capture_output=True, text=True, timeout=120)
-    r = validate([HOME_CFG, CLOUD_CFG], {"OTLP_BEARER_TOKEN": TOKEN})
+    r = otelcol_validate([HOME_CFG, CLOUD_CFG], {"OTLP_BEARER_TOKEN": TOKEN})
     assert r.returncode == 0, r.stdout + r.stderr
-    r = validate([HOME_CFG, CLOUD_CFG], {"OTLP_BEARER_TOKEN": TOKEN, "GRAFANA_CLOUD_OTLP_ENDPOINT": "https://otlp.example/otlp",
-                                          "GRAFANA_CLOUD_OTLP_AUTH": "eDp5", "CLOUD_METRICS_INTERVAL": "30s"})
+    r = otelcol_validate([HOME_CFG, CLOUD_CFG], {"OTLP_BEARER_TOKEN": TOKEN, "GRAFANA_CLOUD_OTLP_ENDPOINT": "https://otlp.example/otlp",
+                                                  "GRAFANA_CLOUD_OTLP_AUTH": "eDp5", "CLOUD_METRICS_INTERVAL": "30s"})
     assert r.returncode == 0, r.stdout + r.stderr
     if BOX.is_dir():
-        r = validate([BOX / "otel-collector-box.yaml", BOX / "otel-cloud.yaml"], {"OTLP_BEARER_TOKEN": TOKEN})
+        r = otelcol_validate([BOX / "otel-collector-box.yaml", BOX / "otel-cloud.yaml"], {"OTLP_BEARER_TOKEN": TOKEN})
         assert r.returncode == 0, r.stdout + r.stderr
         # no devices' token = the box's collector does not start (fails closed; nothing else on the box depends on it)
-        r = validate([BOX / "otel-collector-box.yaml", BOX / "otel-cloud.yaml"], {})
+        r = otelcol_validate([BOX / "otel-collector-box.yaml", BOX / "otel-cloud.yaml"], {})
         assert r.returncode != 0 and "bearer token" in (r.stdout + r.stderr)
 
 
