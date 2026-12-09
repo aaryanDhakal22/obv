@@ -273,6 +273,34 @@ prod set also goes to a **Grafana Cloud free stack** (10k active series, 50 GB l
   at warn and up. Traces: Tempo, failed ones only. (The exact suffixes Grafana's OTLP gateway adds, e.g. `_ratio` or
   `_seconds`, are read off the stack once data arrives.)
 
+### Routing v2: SLO histograms, newer health series, slow traces (CARD-445)
+
+Behind one flag, **off by default** (the paper: `.dev/notes/swarm-20261208/METRICS-ROUTING.md` in quicc-ops). With
+`CLOUD_ROUTING=v1` (the default) what leaves home is exactly the list above. With `v2`, `otel-cloud.yaml` also sends:
+
+- **`metrics/cloud_v2`:** the SLO histograms folded to the store (`orders.pickup.latency` per `channel`,
+  `orders.dispatch.latency`, `orders.print.seconds` and `floor.accept.seconds` per `source`, `lease.renew.duration` per
+  `result` and `site`, `storefront.request.duration` as one histogram), so the latency SLOs and burn-rate pages work
+  while home is down; and the health series added after CARD-213 (`agent.backup.*`, `agent.update.last_success`,
+  `agent.clock.skew.seconds`, `host.uptime.seconds`, `pushover.messages`, `main.client.retries` / `.ride_through`,
+  `auth.refused`, `storefront.outbox.resends`, `storefront.menu.acks`, `storefront.events.connected`). The list is
+  `filter/cloud_v2_metrics`; no name is in both lists (a test). On the modelled sample v1 + v2 stay under 1,000 series.
+- **`traces/cloud_v2`** takes over from `traces/cloud`: a trace goes when it holds an error (as today), or lasts
+  `CLOUD_TRACE_SLOW_MS` or more, or falls in the `CLOUD_TRACE_BASELINE_PERCENT` baseline. One sampler, so a trace goes once.
+- Logs are the same under both.
+
+| Setting | Default | What |
+|---|---|---|
+| `CLOUD_ROUTING` | `v1` | `v1` = today's cloud copy; `v2` = the additions above. A plain word (it is pasted into filter conditions); any other value acts as `v1` |
+| `CLOUD_TRACE_SLOW_MS` | `2000` | v2: a trace this long (ms) or longer goes |
+| `CLOUD_TRACE_BASELINE_PERCENT` | `1` | v2: this percent of the other prod traces goes (whole traces by trace id; 0 = none) |
+
+Turning it on: home (and the NAS after CARD-224): set `CLOUD_ROUTING=v2` in the collector's env (Doppler `obv`, or the
+NAS app's env) and recreate the collector. The box's collector reads only `otel.env`, which carries the three secrets
+today, so v2 there needs the name added to `deploy/standby/secrets-render.py` `_add("otel", ...)` (a follow-up; until
+then the box sends v1). Off again: unset it and recreate.
+Tests: `tests/test_cloud_routing.py`.
+
 ### Paging from outside (CARD-214)
 
 Home's Grafana pages through home. When home is down that is silent, so the same rules also live in Grafana Cloud

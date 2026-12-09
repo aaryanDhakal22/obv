@@ -85,14 +85,18 @@ def test_home_pipelines_are_unchanged():
                          "exporters": ["otlphttp/loki"]}
     assert set(p) == {"traces", "metrics", "logs", "traces/dev", "metrics/dev", "logs/dev"}
     assert set(CLOUD["service"]) == {"pipelines"}, "the cloud file must not replace home's extensions / telemetry lists"
-    assert set(CLOUD["service"]["pipelines"]) == {"traces/cloud", "metrics/cloud", "logs/cloud"}
+    # + the routing v2 pipelines (CARD-445), empty unless CLOUD_ROUTING=v2 (test_cloud_routing.py)
+    assert set(CLOUD["service"]["pipelines"]) == {"traces/cloud", "metrics/cloud", "logs/cloud", "traces/cloud_v2",
+                                                  "metrics/cloud_v2"}
     assert not set(CLOUD.get("receivers", {})) and not set(CLOUD.get("extensions", {}))
     assert not set(CLOUD["processors"]) & set(HOME["processors"]), "no home processor is redefined"
 
 
 def test_cloud_pipelines_have_the_filters_in_order():
     p = CLOUD["service"]["pipelines"]
-    assert p["traces/cloud"]["processors"] == ["memory_limiter", "filter/only_prod", "tail_sampling/only_failed", "batch/cloud"]
+    # filter/routing_v1 drops nothing unless CLOUD_ROUTING=v2 (then traces/cloud_v2 sends the failed traces: CARD-445)
+    assert p["traces/cloud"]["processors"] == ["memory_limiter", "filter/routing_v1", "filter/only_prod",
+                                               "tail_sampling/only_failed", "batch/cloud"]
     assert p["metrics/cloud"]["processors"] == ["memory_limiter", "filter/only_prod", "filter/health_metrics_only",
                                                 "transform/cloud_labels", "interval/cloud", "batch/cloud"]
     assert p["logs/cloud"]["processors"] == ["memory_limiter", "filter/only_prod", "filter/warn_and_up", "batch/cloud"]
@@ -240,9 +244,10 @@ class Collector:
                           "traces/dev": {"exporters": ["file/home_traces"]}, "metrics/dev": {"exporters": ["file/home_metrics"]},
                           "logs/dev": {"exporters": ["file/home_logs"]}})
         if cloud_to_file:
-            pipes.update({"traces/cloud": {"exporters": ["file/cloud_traces"]},
-                          "metrics/cloud": {"exporters": ["file/cloud_metrics"]},
-                          "logs/cloud": {"exporters": ["file/cloud_logs"]}})
+            # every cloud pipeline (the routing v2 ones too, CARD-445) into its signal's file: one sink per signal, as one
+            # Grafana exporter is in the real file, so a trace sent by two pipelines shows up twice
+            for name in CLOUD["service"]["pipelines"]:
+                pipes[name] = {"exporters": [f"file/cloud_{name.split('/')[0]}"]}
         protocols = {"http": {"endpoint": f"127.0.0.1:{self.http}"}}
         if not box:
             protocols["grpc"] = {"endpoint": f"127.0.0.1:{_free_port()}"}

@@ -52,6 +52,10 @@ def _main(tenants: list[str]) -> list:
         ("rpc.timeouts", "sum", {**t, "type": _vals("rpc.t", 8)}), ("rpc.offline", "sum", {**t, "type": _vals("rpc.t", 8)}),
         ("card_holds.failed", "sum", {**t, "op": ["authorize", "capture", "void"]}),
         ("money.flags", "sum", {**t, "type": _vals("m", 4), "code": _vals("c", 5)}),
+        # routing v2 (CARD-445): SLO histograms + the newer health series
+        ("orders.pickup.latency", "hist", {**t, "channel": ["web", "operator", "vendor", "none"]}),
+        ("lease.renew.duration", "hist", {"result": ["ok", "lost", "error"]}),
+        ("auth.refused", "sum", {"surface": _vals("s", 8), "reason": _vals("a", 4)}),
         # stays home: latency, auth, menu, runtime
         ("http.server.request.duration", "hist", {"http.route": _vals("/r", 25), "http.request.method": ["GET", "POST"],
                                                   "http.response.status_code": ["200", "400", "404", "500"]}),
@@ -78,10 +82,18 @@ def _agent() -> list:
         ("floor.orders.open", "gauge", {}), ("floor.sync.backlog", "gauge", {"class": ["money", "order", "other"]}),
         ("floor.sync.oldest_age", "gauge", {"class": ["money", "order", "other"]}),
         ("dayclose.z.difference.cents", "gauge", {"source": ["drawer", "card"]}),
+        # routing v2 (CARD-445): the newer health series
+        ("agent.backup.last_success", "gauge", {}), ("agent.backup.runs", "sum", {"result": ["ok", "failed"]}),
+        ("agent.update.last_success", "gauge", {}), ("agent.clock.skew.seconds", "gauge", {}),
+        ("host.uptime.seconds", "gauge", {}),
+        ("pushover.messages", "sum", {"result": ["sent", "refused", "failed", "suppressed", "unconfigured"]}),
+        ("main.client.retries", "sum", {"kind": ["alternate", "gateway"]}),
+        ("main.client.ride_through", "sum", {"result": ["recovered", "gave_up"]}),
         # stays home
         ("http.server.request.duration", "hist", {"http.route": _vals("/f", 30), "http.request.method": ["GET", "POST"],
                                                   "http.response.status_code": ["200", "400", "500"]}),
-        ("orders.print.seconds", "hist", printers), ("floor.accept.seconds", "hist", {}),
+        ("orders.print.seconds", "hist", {"result": ["ok", "partial", "failed"], "source": ["online", "web", "counter"]}),
+        ("floor.accept.seconds", "hist", {"source": ["online", "web", "counter"]}),
         ("terminal.net.rtt", "hist", devices), ("terminal.clock.offset", "hist", devices),
         ("terminal.ui.actions", "sum", {**devices, "action": _vals("ui", 30)}),
         ("terminal.ui.keys", "sum", {**devices, "key": _vals("k", 20)}),
@@ -116,6 +128,10 @@ def _storefront() -> list:
     return [
         ("storefront.errors", "sum", {"kind": ["exception", "http_5xx", "upstream"], **routes}),
         ("storefront.outbox.waiting", "gauge", {}), ("storefront.outbox.oldest_age", "gauge", {}),
+        # routing v2 (CARD-445): the newer health series
+        ("storefront.outbox.resends", "sum", {"host": ["lombardis"], "outcome": ["ok", "failed", "gave_up"]}),
+        ("storefront.menu.acks", "sum", {"host": ["lombardis"], "outcome": ["ok", "failed"]}),
+        ("storefront.events.connected", "gauge", {}),
         # stays home
         ("storefront.request.duration", "hist", {**routes, "status": ["200", "404", "500"]}),
         ("storefront.upstream.duration", "hist", routes),

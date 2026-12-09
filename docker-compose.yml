@@ -33,6 +33,11 @@ services:
       GRAFANA_CLOUD_OTLP_AUTH: "${GRAFANA_CLOUD_OTLP_AUTH:-not-set}"
       CLOUD_METRICS_INTERVAL: "${CLOUD_METRICS_INTERVAL:-60s}"
       CLOUD_TRACE_DECISION_WAIT: "${CLOUD_TRACE_DECISION_WAIT:-10s}"
+      # Routing v2 (CARD-445, README "Routing v2"): v1 = today's cloud copy; v2 adds the SLO histograms, the newer health
+      # series and slow / baseline traces. A plain word: it is pasted into the config's filter conditions.
+      CLOUD_ROUTING: "${CLOUD_ROUTING:-v1}"
+      CLOUD_TRACE_SLOW_MS: "${CLOUD_TRACE_SLOW_MS:-2000}"
+      CLOUD_TRACE_BASELINE_PERCENT: "${CLOUD_TRACE_BASELINE_PERCENT:-1}"
       # The dev trim (CARD-216, README "Dev telemetry trim"): dev only; prod and staging pass untouched. Defaults here
       # because the collector does not default an EMPTY variable.
       DEV_TELEMETRY_ENV: "${DEV_TELEMETRY_ENV:-dev}"

@@ -19,6 +19,15 @@
 #   GRAFANA_CLOUD_OTLP_AUTH       base64 of "<instance id>:<token>" (Basic auth; Doppler obv, never committed)
 #   CLOUD_METRICS_INTERVAL        how often a series' point is sent (60s)
 #   CLOUD_TRACE_DECISION_WAIT     how long a trace is held before it is judged failed or not (10s)
+#
+# Routing v2 (CARD-445; .dev/notes/swarm-20261208/METRICS-ROUTING.md, README "Grafana Cloud"): ONE flag, off by default.
+#   CLOUD_ROUTING                 v1 = today (the three pipelines above, nothing else leaves); v2 = also the SLO
+#                                 histograms + the newer health series (metrics/cloud_v2), and traces that are failed OR
+#                                 slow OR a small baseline (traces/cloud_v2 takes over from traces/cloud: a trace goes once)
+#   CLOUD_TRACE_SLOW_MS           v2: a trace this long or longer goes (2000)
+#   CLOUD_TRACE_BASELINE_PERCENT  v2: this percent of the other prod traces goes, whole traces by trace id (1)
+# With v1 the v2 pipelines drop everything at their first filter (routing_v2) and traces/cloud's added filter
+# (routing_v1) drops nothing: what leaves home is byte for byte what left before the flag existed.
 
 processors:
   # prod only: everything else (dev, staging, grace's test runs, unlabelled) stays home. The SDKs send
@@ -135,6 +144,90 @@ processors:
         status_code:
           status_codes: [ERROR]
 
+  # ---- Routing v2 (CARD-445), behind CLOUD_ROUTING (default v1 = today). The flag is read once, when the collector
+  # loads its config: the condition below is a constant, true or false for every item.
+  # routing_v2 opens the v2 pipelines (drops everything unless v2); routing_v1 closes traces/cloud under v2 (its job moves
+  # to traces/cloud_v2, so a failed trace is sent once, not once per pipeline).
+  filter/routing_v2:
+    error_mode: ignore
+    traces:
+      span:
+        - '"${env:CLOUD_ROUTING:-v1}" != "v2"'
+    metrics:
+      datapoint:
+        - '"${env:CLOUD_ROUTING:-v1}" != "v2"'
+
+  filter/routing_v1:
+    error_mode: ignore
+    traces:
+      span:
+        - '"${env:CLOUD_ROUTING:-v1}" == "v2"'
+
+  # v2's extra series. NONE of these names is in health_metrics_only (a test keeps the two lists apart: a name in both
+  # would reach Grafana twice). Two kinds:
+  #   SLO histograms, folded by transform/cloud_slo to the store (+ one small label where it says) so a few dozen series
+  #   each: the latency SLOs and burn-rate alerts that must still work while home is down;
+  #   health series added after CARD-213 (failover nights, backups, pages that never reached a phone, auth refusals).
+  filter/cloud_v2_metrics:
+    error_mode: ignore
+    metrics:
+      include:
+        match_type: strict
+        metric_names:
+          # SLO histograms (transform/cloud_slo)
+          - orders.pickup.latency         # main: order start -> the Pi's first ack, per channel (home's "slow to pick up" rule)
+          - orders.dispatch.latency       # main: persisted -> the order frame delivered to the Pi
+          - orders.print.seconds          # agent: an accept's print job, per source
+          - floor.accept.seconds          # agent: arrival -> accept, per source
+          - lease.renew.duration          # main (home and box): one lease renewal, per result (ok / lost / error)
+          - storefront.request.duration   # storefront: every request, folded to one histogram
+          # health series added after CARD-213
+          - agent.backup.last_success     # agent: unix seconds of the last nightly backup (CARD-433)
+          - agent.backup.runs             # agent: backups per result (CARD-433)
+          - agent.update.last_success     # agent: unix seconds of the last update
+          - agent.clock.skew.seconds      # agent: main's clock minus the Pi's (card payments need a right clock)
+          - host.uptime.seconds           # agent: the Pi's machine rebooted (resets)
+          - pushover.messages             # agent: pages per result (refused / failed = a page that never reached a phone; CARD-433)
+          - main.client.retries           # agent: resends to main's other address (failover nights; CARD-433)
+          - main.client.ride_through      # agent: rode through a main outage, recovered / gave_up (CARD-433)
+          - auth.refused                  # main: requests refused by auth, per surface / reason (CARD-439)
+          - storefront.outbox.resends     # storefront: outbox re-sends per outcome (CARD-437)
+          - storefront.menu.acks          # storefront: menu acks main's Apply waits on (CARD-437)
+          - storefront.events.connected   # storefront: its event streams to main are open (CARD-437)
+
+  # The SLO histograms keep the store labels transform/cloud_labels copied onto each point (tenant, location, site) and
+  # at most one label of their own; route, status, method, type and the rest are summed away. Bucket bounds are the
+  # app's own (main's hop buckets, the agent's, the storefront's), so a quantile reads the same as at home.
+  transform/cloud_slo:
+    error_mode: ignore
+    metric_statements:
+      - context: metric
+        statements:
+          - aggregate_on_attributes("sum", ["deployment.environment", "tenant", "location", "site", "channel"]) where metric.name == "orders.pickup.latency"
+          - aggregate_on_attributes("sum", ["deployment.environment", "tenant", "location", "site"]) where metric.name == "orders.dispatch.latency"
+          - aggregate_on_attributes("sum", ["deployment.environment", "tenant", "location", "site", "source"]) where metric.name == "orders.print.seconds" or metric.name == "floor.accept.seconds"
+          - aggregate_on_attributes("sum", ["deployment.environment", "site", "result"]) where metric.name == "lease.renew.duration"
+          - aggregate_on_attributes("sum", ["deployment.environment", "site"]) where metric.name == "storefront.request.duration"
+
+  # v2's traces: failed (as today) OR slow OR the baseline percent, whole traces, one decision per trace.
+  tail_sampling/cloud_v2:
+    decision_wait: ${env:CLOUD_TRACE_DECISION_WAIT:-10s}
+    num_traces: 20000
+    expected_new_traces_per_sec: 20
+    policies:
+      - name: errors
+        type: status_code
+        status_code:
+          status_codes: [ERROR]
+      - name: slow
+        type: latency
+        latency:
+          threshold_ms: ${env:CLOUD_TRACE_SLOW_MS:-2000}
+      - name: baseline
+        type: probabilistic
+        probabilistic:
+          sampling_percentage: ${env:CLOUD_TRACE_BASELINE_PERCENT:-1}
+
   batch/cloud:
     timeout: 10s
     send_batch_size: 1024
@@ -159,7 +252,7 @@ service:
   pipelines:
     traces/cloud:
       receivers: [otlp]
-      processors: [memory_limiter, filter/only_prod, tail_sampling/only_failed, batch/cloud]
+      processors: [memory_limiter, filter/routing_v1, filter/only_prod, tail_sampling/only_failed, batch/cloud]
       exporters: [otlphttp/grafana_cloud]
     metrics/cloud:
       receivers: [otlp]
@@ -168,4 +261,13 @@ service:
     logs/cloud:
       receivers: [otlp]
       processors: [memory_limiter, filter/only_prod, filter/warn_and_up, batch/cloud]
+      exporters: [otlphttp/grafana_cloud]
+    # Routing v2 (CARD-445): empty unless CLOUD_ROUTING=v2
+    traces/cloud_v2:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/routing_v2, filter/only_prod, tail_sampling/cloud_v2, batch/cloud]
+      exporters: [otlphttp/grafana_cloud]
+    metrics/cloud_v2:
+      receivers: [otlp]
+      processors: [memory_limiter, filter/routing_v2, filter/only_prod, filter/cloud_v2_metrics, transform/cloud_labels, transform/cloud_slo, interval/cloud, batch/cloud]
       exporters: [otlphttp/grafana_cloud]
