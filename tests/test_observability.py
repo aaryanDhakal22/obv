@@ -15,7 +15,9 @@ requests with ERR_NETWORK_CHANGED (the storefront's first-try failures of 2026-1
 from __future__ import annotations
 
 import base64
+import fcntl
 import json
+import os
 import re
 import shutil
 import socket
@@ -456,14 +458,59 @@ def test_the_call_center_writes_the_two_streams_loki_keeps():
         assert f'{{detail="{stream}"}}' in selectors
 
 
+# An image's own binary run as a process, not a `docker run` each time (FLAKES.md 2026-12-08 night, CARD-417's open row:
+# test_loki_config_verifies had printed `config is valid` when its `docker run --rm` was killed at 120 s, dockerd's
+# teardown under a Warden's load, not Loki). The collector tests do the same since CARD-396
+# (test_cloud_pipelines.otelcol()). Copied out once per image tag (one worker copies, the others wait on the lock) and
+# kept under ~/.cache; the binaries are static Go, so they run on the host as they do in the image.
+BIN_CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "quicc-tests" / "images"
+
+
+def image_binary(image: str, path: str) -> Path:
+    dest = BIN_CACHE / image.replace("/", "_").replace(":", "_") / Path(path).name
+    if dest.exists():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest.parent / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if dest.exists():
+            return dest
+        name = _name("copy")
+        tmp = dest.with_name(f".{name}")
+        # a hang guard, not a speed bound: the one docker call, made once per image tag on a machine
+        subprocess.run(["docker", "create", "--network", "none", "--name", name, image], check=True,
+                       capture_output=True, timeout=900)
+        try:
+            subprocess.run(["docker", "cp", f"{name}:{path}", str(tmp)], check=True, capture_output=True, timeout=900)
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=900)
+        tmp.chmod(0o755)
+        os.replace(tmp, dest)
+    return dest
+
+
+def loki_verify(config: Path) -> subprocess.CompletedProcess:
+    """`loki -verify-config` of `config` with the stack's own Loki binary. A hang guard of 120 s: it takes ~1 s."""
+    return subprocess.run([str(image_binary(IMG["loki"], "/usr/bin/loki")), f"-config.file={config}", "-verify-config"],
+                          capture_output=True, text=True, timeout=120)
+
+
 @needs_docker
 def test_loki_config_verifies():
-    """`loki -verify-config` (README "Retention": the check before a deploy) in the stack's own image."""
-    r = subprocess.run(["docker", "run", "--rm", "--network", "none", "--name", _name("loki-verify"),
-                        "-v", f"{OBS / 'loki.yaml'}:/etc/loki/loki.yaml:ro", IMG["loki"],
-                        "-config.file=/etc/loki/loki.yaml", "-verify-config"],
-                       capture_output=True, text=True, timeout=120)
+    """`loki -verify-config` (README "Retention": the check before a deploy) with the stack's own image's Loki."""
+    r = loki_verify(OBS / "loki.yaml")
     assert r.returncode == 0, f"{r.stdout}{r.stderr}"
+
+
+@needs_docker
+def test_loki_verify_refuses_a_broken_config(tmp_path):
+    """The check above can fail: the same binary refuses loki.yaml with a retention that isn't a duration."""
+    cfg = yaml.safe_load((OBS / "loki.yaml").read_text())
+    cfg.setdefault("limits_config", {})["retention_period"] = "a week"
+    bad = tmp_path / "loki.yaml"
+    bad.write_text(yaml.safe_dump(cfg))
+    r = loki_verify(bad)
+    assert r.returncode != 0, f"a broken config verified:\n{r.stdout}{r.stderr}"
 
 
 def _http(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 5) -> tuple[int, bytes]:
