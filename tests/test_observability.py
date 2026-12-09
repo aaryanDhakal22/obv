@@ -64,12 +64,42 @@ def _name(what: str) -> str:
     return f"tc-obs-{what}-{uuid.uuid4().hex[:8]}"
 
 
+# An image's own binary run as a process, not a `docker run` each time (FLAKES.md 2026-12-08 night, CARD-417's open row:
+# test_loki_config_verifies had printed `config is valid` when its `docker run --rm` was killed at 120 s, dockerd's
+# teardown under a Warden's load, not Loki). The collector tests do the same since CARD-396
+# (test_cloud_pipelines.otelcol()). Copied out once per image tag (one worker copies, the others wait on the lock) and
+# kept under ~/.cache; the binaries are static Go, so they run on the host as they do in the image.
+BIN_CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "quicc-tests" / "images"
+
+
+def image_binary(image: str, path: str) -> Path:
+    dest = BIN_CACHE / image.replace("/", "_").replace(":", "_") / Path(path).name
+    if dest.exists():
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with open(dest.parent / ".lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if dest.exists():
+            return dest
+        name = _name("copy")
+        tmp = dest.with_name(f".{name}")
+        # a hang guard, not a speed bound: the one docker call, made once per image tag on a machine
+        subprocess.run(["docker", "create", "--network", "none", "--name", name, image], check=True,
+                       capture_output=True, timeout=900)
+        try:
+            subprocess.run(["docker", "cp", f"{name}:{path}", str(tmp)], check=True, capture_output=True, timeout=900)
+        finally:
+            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=900)
+        tmp.chmod(0o755)
+        os.replace(tmp, dest)
+    return dest
+
+
 def run_promtool(workdir: Path, *args: str) -> subprocess.CompletedProcess:
-    workdir.chmod(0o755)   # pytest's tmp dirs are 0700; the image runs as nobody
-    return subprocess.run(
-        ["docker", "run", "--rm", "--network", "none", "--name", _name("promtool"), "--entrypoint", "promtool",
-         "-v", f"{workdir}:/w:ro", "-w", "/w", IMG["prometheus"], *args],
-        capture_output=True, text=True, timeout=180)
+    """The stack's own promtool (image_binary: a process in `workdir`, not a `docker run` each time). A hang guard of
+    180 s: a check takes about a second."""
+    return subprocess.run([str(image_binary(IMG["prometheus"], "/bin/promtool")), *args], cwd=workdir,
+                          capture_output=True, text=True, timeout=180)
 
 
 # ------------------------------------------------------------------------------------------------ dashboards
@@ -456,37 +486,6 @@ def test_the_call_center_writes_the_two_streams_loki_keeps():
     selectors = {s["selector"] for s in LOKI["limits_config"]["retention_stream"]}
     for stream in ("full", "digest"):
         assert f'{{detail="{stream}"}}' in selectors
-
-
-# An image's own binary run as a process, not a `docker run` each time (FLAKES.md 2026-12-08 night, CARD-417's open row:
-# test_loki_config_verifies had printed `config is valid` when its `docker run --rm` was killed at 120 s, dockerd's
-# teardown under a Warden's load, not Loki). The collector tests do the same since CARD-396
-# (test_cloud_pipelines.otelcol()). Copied out once per image tag (one worker copies, the others wait on the lock) and
-# kept under ~/.cache; the binaries are static Go, so they run on the host as they do in the image.
-BIN_CACHE = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "quicc-tests" / "images"
-
-
-def image_binary(image: str, path: str) -> Path:
-    dest = BIN_CACHE / image.replace("/", "_").replace(":", "_") / Path(path).name
-    if dest.exists():
-        return dest
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    with open(dest.parent / ".lock", "w") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX)
-        if dest.exists():
-            return dest
-        name = _name("copy")
-        tmp = dest.with_name(f".{name}")
-        # a hang guard, not a speed bound: the one docker call, made once per image tag on a machine
-        subprocess.run(["docker", "create", "--network", "none", "--name", name, image], check=True,
-                       capture_output=True, timeout=900)
-        try:
-            subprocess.run(["docker", "cp", f"{name}:{path}", str(tmp)], check=True, capture_output=True, timeout=900)
-        finally:
-            subprocess.run(["docker", "rm", "-f", name], capture_output=True, timeout=900)
-        tmp.chmod(0o755)
-        os.replace(tmp, dest)
-    return dest
 
 
 def loki_verify(config: Path) -> subprocess.CompletedProcess:
