@@ -71,7 +71,7 @@ def test_the_four_pages_the_owner_asked_for_exist():
     rules = {r["uid"]: r for grp in d["ruleGroups"] for r in grp["rules"]}
     silent = rules["cloud-main-silent"]
     assert "absent_over_time(sse_clients_active" in silent["data"][0]["model"]["expr"] and "[5m]" in silent["data"][0]["model"]["expr"]
-    assert silent["noDataState"] == "Alerting" and silent["for"] == "0m"
+    assert silent["noDataState"] == "OK" and silent["for"] == "0m"  # absent returns 1 when missing; no rows when healthy
     dead = rules["cloud-deadman"]
     assert "absent_over_time(main_info" in dead["data"][0]["model"]["expr"] and "[5m]" in dead["data"][0]["model"]["expr"]
     assert "cloud-pi-offline" in rules and "sse_connected" in rules["cloud-pi-offline"]["data"][0]["model"]["expr"]
@@ -105,3 +105,25 @@ def test_env_overrides_apply_only_to_a_regeneration():
 def test_secrets_are_placeholders_never_values():
     text = g.OUT.read_text()
     assert "${PUSHOVER_APP_TOKEN}" in text and "${PUSHOVER_USER_KEY}" in text
+
+
+def test_an_absent_rule_never_turns_no_data_into_a_page():
+    """ISS: the cloud's dead-man and main-silent rules fired while prod was healthy: absent_over_time() returns no rows
+    when the series is there, Grafana reads that as NoData, and noDataState Alerting paged. absent already returns 1
+    when the series is missing, so such a rule must say NoData = OK."""
+    doc = g.build(DEFAULTS)
+    absent = [r for grp in doc["ruleGroups"] for r in grp["rules"]
+              if any(g._bare_absent(d["model"].get("expr", "")) for d in r["data"] if d["datasourceUid"] != "__expr__")]
+    assert {r["uid"] for r in absent} >= {"cloud-deadman", "cloud-main-silent"}
+    assert all(r["noDataState"] == "OK" for r in absent)
+
+
+def test_the_generator_refuses_an_absent_rule_with_no_data_alerting(monkeypatch):
+    real = g.cloud_only_rules
+    def bad(st):
+        rs = real(st)
+        rs[0]["noDataState"] = "Alerting"
+        return rs
+    monkeypatch.setattr(g, "cloud_only_rules", bad)
+    with pytest.raises(SystemExit, match="noDataState"):
+        g.build(DEFAULTS)

@@ -194,12 +194,12 @@ def cloud_only_rules(st: dict[str, str]) -> list[dict]:
     sw = st["STOREFRONT_ERRORS_WINDOW"]
     return [
         _new("main-silent", "prod main is down (no SSE gauge)", "silence",
-             f'absent_over_time(sse_clients_active{{deployment_environment="prod"}}[{w}])', "gt", 0, "0m", "Alerting",
+             f'absent_over_time(sse_clients_active{{deployment_environment="prod"}}[{w}])', "gt", 0, "0m", "OK",
              "main", "critical",
              f"No sse_clients_active from prod for {w}: main is not reporting (home's or the box's). If home is down the box should have taken over: check the box.",
              st, _seconds(w) + 60),
         _new("deadman", "no data from home's collector (dead-man's switch)", "silence",
-             f'absent_over_time(main_info{{deployment_environment="prod"}}[{d}])', "gt", 0, "0m", "Alerting",
+             f'absent_over_time(main_info{{deployment_environment="prod"}}[{d}])', "gt", 0, "0m", "OK",
              "collector", "critical",
              f"Nothing from prod's collector for {d}: home (or its connection to Grafana Cloud) is down and the box is not serving either.",
              st, _seconds(d) + 60),
@@ -217,6 +217,11 @@ def cloud_only_rules(st: dict[str, str]) -> list[dict]:
              "gt", float(st["STOREFRONT_OUTBOX_AGE_S"]), st["STOREFRONT_OUTBOX_FOR"], "OK", "storefront", "page",
              f"A storefront order has waited more than {st['STOREFRONT_OUTBOX_AGE_S']} s for main to place it.", st, 300),
     ]
+
+
+def _bare_absent(expr: str) -> bool:
+    """An expression that is only absent()/absent_over_time(): no rows at all while the series is there."""
+    return bool(re.fullmatch(r"\s*absent(_over_time)?\(.*\)\s*", expr, re.S)) and " or " not in expr
 
 
 def build(st: dict[str, str] | None = None) -> dict:
@@ -240,6 +245,9 @@ def build(st: dict[str, str] | None = None) -> dict:
         rules.append(_cloud_rule(by_uid[uid], grp, st))
     rules += cloud_only_rules(st)
     for r in rules:
+        if r["noDataState"] == "Alerting" and any(_bare_absent(dq["model"].get("expr", "")) for dq in r["data"] if dq["datasourceUid"] != "__expr__"):
+            raise SystemExit(f"{r['uid']}: an absent*() rule with noDataState Alerting fires while the series is healthy "
+                             "(absent returns no rows then); use noDataState OK (absent already returns 1 when it is missing)")
         for dq in r["data"]:
             if dq["datasourceUid"] != "__expr__":
                 bad = foreign(dq["model"]["expr"], allow)

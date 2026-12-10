@@ -1239,7 +1239,7 @@
               }
             }
           ],
-          "noDataState": "Alerting",
+          "noDataState": "OK",
           "execErrState": "Alerting",
           "for": "0m",
           "labels": {
@@ -1298,7 +1298,7 @@
               }
             }
           ],
-          "noDataState": "Alerting",
+          "noDataState": "OK",
           "execErrState": "Alerting",
           "for": "0m",
           "labels": {
