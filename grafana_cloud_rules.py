@@ -51,6 +51,12 @@ SETTINGS: dict[str, tuple[str, str]] = {
     "REPEAT_INTERVAL": ("1h", "an open problem is repeated this often"),
 }
 
+# The environment first in every Pushover title (the owner, 2026-12-10: "I should at least be able to tell myself if
+# it's from staging or prod"): the alert group's deployment_environment label in capitals ("PROD · ..."), "ENV?" when
+# the group has none. Home's contact point (grafana/provisioning/alerting/contactpoints.yaml) starts with the same text;
+# tests/test_alert_env.py holds both to it.
+ENV_PREFIX = '{{ with .CommonLabels.deployment_environment }}{{ toUpper . }}{{ else }}ENV?{{ end }} · '
+
 # Rules of home's rules.yaml that are carried over (uid -> cloud group). Each must read only allowlisted series.
 CARRIED = {
     "quicc-ord-main-dispatch": "orders", "quicc-ord-main-outbox-stuck": "orders", "quicc-ord-agent-print": "orders",
@@ -253,6 +259,9 @@ def build(st: dict[str, str] | None = None) -> dict:
                 bad = foreign(dq["model"]["expr"], allow)
                 if bad:
                     raise SystemExit(f"{r['uid']}: reads {bad}, which the cloud set does not carry")
+    for r in rules:   # every cloud page names its environment, and it is prod (the cloud set is prod only)
+        if (r.get("labels") or {}).get("deployment_environment") != "prod":
+            raise SystemExit(f"{r['uid']}: no deployment_environment=prod label: its page could not say PROD first")
     rules.sort(key=lambda r: (r["ruleGroup"], r["uid"]))
     groups = []
     for title in GROUPS.values():
@@ -261,7 +270,7 @@ def build(st: dict[str, str] | None = None) -> dict:
             groups.append({"title": title, "folderUid": st["FOLDER_UID"], "interval": int(st["EVAL_INTERVAL_S"]), "rules": rs})
     settings_pushover = {"apiToken": "${PUSHOVER_APP_TOKEN}", "userKey": "${PUSHOVER_USER_KEY}", "sound": "siren",
                          "priority": "1", "okPriority": "0", "retry": "60", "expire": "3600",
-                         "title": '{{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE · {{ len .Alerts.Firing }} problem(s){{ else }}Quicc · back to normal{{ end }}',
+                         "title": ENV_PREFIX + '{{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE · {{ len .Alerts.Firing }} problem(s){{ else }}Quicc · back to normal{{ end }}',
                          "message": '{{ range .Alerts.Firing }}PROBLEM · {{ index .Labels "alertname" }}\n{{ index .Annotations "summary" }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED · {{ index .Labels "alertname" }}\n{{ end }}'}
     if st["PUSHOVER_DEVICE"]:
         settings_pushover["device"] = st["PUSHOVER_DEVICE"]
@@ -272,7 +281,7 @@ def build(st: dict[str, str] | None = None) -> dict:
         "ruleGroups": groups,
         "contactPoint": {"name": st["CONTACT_POINT"], "type": "pushover", "settings": settings_pushover, "disableResolveMessage": False},
         "policy": {
-            "receiver": st["CONTACT_POINT"], "group_by": ["alertname", "tenant"], "group_wait": "30s", "group_interval": "2m",
+            "receiver": st["CONTACT_POINT"], "group_by": ["deployment_environment", "alertname", "tenant"], "group_wait": "30s", "group_interval": "2m",
             "repeat_interval": st["REPEAT_INTERVAL"],
         },
     }

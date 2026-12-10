@@ -28,7 +28,11 @@ contactPoints:
           # Plain words, no emoji (owner 2026-11-13: "✅ resolved: <problem name>" read like a problem).
           # A problem: "PROBLEM · <what> (<store> · <module>)" + its summary; fixed: "FIXED · back to
           # normal (was: <what>)".
-          title: '{{ if gt (len .Alerts.Firing) 0 }}Quicc · {{ len .Alerts.Firing }} problem{{ if gt (len .Alerts.Firing) 1 }}s{{ end }}{{ else }}Quicc · back to normal{{ end }}'
+          # The environment comes FIRST (owner 2026-12-10: tell prod from staging at a glance): "PROD · Quicc · 2
+          # problems". It is the group's deployment_environment label in capitals (the routes group by it; "ENV?"
+          # if a group had none). The prefix is ENV_PREFIX in grafana_cloud_rules.py; tests/test_alert_env.py
+          # refuses a Pushover contact point whose title does not start with it.
+          title: '{{ with .CommonLabels.deployment_environment }}{{ toUpper . }}{{ else }}ENV?{{ end }} · {{ if gt (len .Alerts.Firing) 0 }}Quicc · {{ len .Alerts.Firing }} problem{{ if gt (len .Alerts.Firing) 1 }}s{{ end }}{{ else }}Quicc · back to normal{{ end }}'
           message: |-
             {{ range .Alerts.Firing }}PROBLEM · {{ index .Labels "alertname" }} ({{ with index .Labels "tenant" }}{{ . }} · {{ end }}{{ index .Labels "module" }})
             {{ index .Annotations "summary" }}

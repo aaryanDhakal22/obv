@@ -1451,7 +1451,7 @@
       "okPriority": "0",
       "retry": "60",
       "expire": "3600",
-      "title": "{{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE \u00b7 {{ len .Alerts.Firing }} problem(s){{ else }}Quicc \u00b7 back to normal{{ end }}",
+      "title": "{{ with .CommonLabels.deployment_environment }}{{ toUpper . }}{{ else }}ENV?{{ end }} \u00b7 {{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE \u00b7 {{ len .Alerts.Firing }} problem(s){{ else }}Quicc \u00b7 back to normal{{ end }}",
       "message": "{{ range .Alerts.Firing }}PROBLEM \u00b7 {{ index .Labels \"alertname\" }}\n{{ index .Annotations \"summary\" }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED \u00b7 {{ index .Labels \"alertname\" }}\n{{ end }}"
     },
     "disableResolveMessage": false
@@ -1459,6 +1459,7 @@
   "policy": {
     "receiver": "pushover-prod-outside",
     "group_by": [
+      "deployment_environment",
       "alertname",
       "tenant"
     ],

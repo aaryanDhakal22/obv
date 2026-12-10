@@ -426,6 +426,13 @@ move through any module, your phone buzzes.**
   **`sound: error`** at priority 1 (bypasses quiet hours); resolved notifications
   use the default sound. A `default-noop` webhook is the catch-all so the root
   policy is always valid on a dev box.
+  **The environment comes first in the title** (owner 2026-12-10): `PROD · Quicc ·
+  2 problems`, `PROD · Quicc · back to normal` (the group's `deployment_environment`
+  in capitals; `ENV?` if it had none). The Grafana Cloud copy reads `PROD · Quicc
+  OUTSIDE · …`. The prefix is `ENV_PREFIX` in `grafana_cloud_rules.py`;
+  `tests/test_alert_env.py` refuses a Pushover title without it, a route to Pushover
+  that is not pinned to prod or does not group by the environment, and a rule whose
+  query loses the `deployment_environment` label.
 - **Policy** — anything tagged `team=orders` routes to Pushover, grouped by
   `module`+`deployment_environment` (a burst is one notification, not twenty);
   `repeat_interval=1h`. A prod alert labelled `hours=opening` (the counter
