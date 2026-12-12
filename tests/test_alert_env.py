@@ -75,7 +75,9 @@ def test_the_cloud_pages_prod_only_and_names_it():
 
 
 def _queries(rule: dict) -> list[str]:
-    return [d["model"].get("expr", "") for d in rule["data"] if d["datasourceUid"] != "__expr__"]
+    # S (the serving side, CARD-481) is one unlabelled number that only feeds the `serving` words, never the condition:
+    # it gives an alert no label, so it has no environment to keep.
+    return [d["model"].get("expr", "") for d in rule["data"] if d["datasourceUid"] != "__expr__" and d.get("refId") != "S"]
 
 
 _BY_ENV = re.compile(r"\bby\s*\([^)]*\bdeployment_environment\b[^)]*\)")

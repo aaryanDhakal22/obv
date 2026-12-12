@@ -268,8 +268,9 @@ prod set also goes to a **Grafana Cloud free stack** (10k active series, 50 GB l
   `dayclose_z_difference_cents`; floor sync = `floor_sync_backlog`, `floor_sync_oldest_age*{class="money"}`,
   `floor_orders_open`, `terminal_connected` per device; hub = `hub_info`, `hub_agent_up`, `hub_feed_stalled`,
   `hub_feed_lag_seconds`; Hermes = `callcenter_main_up`, `callcenter_build_info`; storefront = `storefront_errors_total`,
-  `storefront_outbox_waiting`, `storefront_outbox_oldest_age`. "No data from home for 5 min" (the dead-man's switch) =
-  `absent_over_time(sse_clients_active{deployment_environment="prod"}[5m])`. Logs: Loki, `{deployment_environment="prod"}`
+  `storefront_outbox_waiting`, `storefront_outbox_oldest_age`; who serves = `lease_serving{side="home"|"cloud"}` (1 =
+  this main serves; CARD-481). "No prod telemetry for 5 min" (the dead-man's switch: telemetry only, CARD-480) =
+  `absent_over_time(main_info{deployment_environment="prod"}[5m])`. Logs: Loki, `{deployment_environment="prod"}`
   at warn and up. Traces: Tempo, failed ones only. (The exact suffixes Grafana's OTLP gateway adds, e.g. `_ratio` or
   `_seconds`, are read off the stack once data arrives.)
 
@@ -308,12 +309,12 @@ Home's Grafana pages through home. When home is down that is silent, so the same
 
 - **The rules are generated, never hand-written**: `python3 observability/grafana_cloud_rules.py --write` makes
   `grafana-cloud/alert-rules.json` from `grafana/provisioning/alerting/rules.yaml` (the rules in its `CARRIED` list) plus
-  five cloud-only rules (main silent, the dead-man's switch, a Pi not connected, storefront errors, storefront outbox
-  age). A carried rule that reads a series outside `otel-cloud.yaml`'s allowlist stops the script (it is never sent
+  four cloud-only rules (the dead-man's switch, a Pi not connected, storefront errors, storefront outbox age; "main
+  silent" folded into the dead-man's switch, CARD-480). A carried rule that reads a series outside `otel-cloud.yaml`'s allowlist stops the script (it is never sent
   silently); `--check` and `tests/test_cloud_alert_rules.py` fail when the committed file is stale. Edit a home rule or the
   allowlist, rerun `--write`, commit both.
 - **Settings** (a window or threshold is never in a rule): `grafana_cloud_rules.py` `SETTINGS`; change one with
-  `--set NAME=VALUE` or `QUICC_CLOUD_ALERT_<NAME>` and regenerate, or change the default and commit. `MAIN_SILENT_WINDOW` 5m,
+  `--set NAME=VALUE` or `QUICC_CLOUD_ALERT_<NAME>` and regenerate, or change the default and commit.
   `DEADMAN_WINDOW` 5m, `PI_OFFLINE_FOR` 5m, `STOREFRONT_ERRORS_WINDOW` 10m / `_MAX` 0, `STOREFRONT_OUTBOX_AGE_S` 120 /
   `_FOR` 2m, `EVAL_INTERVAL_S` 60, `REPEAT_INTERVAL` 1h, `DATASOURCE_UID` `grafanacloud-prom` (UNKNOWN: read it off the
   stack), `FOLDER_UID`, `CONTACT_POINT`, `PUSHOVER_DEVICE`.
@@ -331,8 +332,8 @@ Home's Grafana pages through home. When home is down that is silent, so the same
      It REPLACES the stack's whole notification policy tree: fine on a new free stack, read the existing one first
      (`GET` the same URL) if it has been used.
   5. In the UI: Alerting > Alert rules: the five groups show; "Test" the contact point once (Alerting > Contact points).
-  6. Prove it: pause the home collector for 6 minutes (the lead's step, in the drill window): "no data from home's
-     collector" and "prod main is down" page the phone; restart it and the FIXED page arrives.
+  6. Prove it: pause the home collector for 6 minutes (the lead's step, in the drill window): "no prod telemetry at
+     Grafana Cloud (dead-man's switch)" pages the phone once; restart it and the FIXED page arrives.
   UNKNOWN until done on the real stack: the datasource uid, whether the OTLP gateway's metric names carry the `_total` /
   unit suffixes the rules assume (the list above says the same: read the real names off the stack once data arrives and
   correct `PROMQL_WORDS` / the rules in home's file if they differ).
@@ -451,7 +452,6 @@ move through any module, your phone buzzes.**
   | **order could not reach the agent (SSE down)** | `increase(sse_events_broadcast_total{event_type="order",result="no_subscribers"}[10m]) > 0` | main |
   | online order expired before it was placed | `increase(orders_placements_total{result="expired"}[10m])` or sweeper `expired`/`parked_expired` > 0 | main |
   | online order voided by the placement sweeper | `increase(orders_placements_sweeps_total{action="voided"}[10m]) > 0` | main |
-  | store hub stopped reporting | no `hub_info` from a prod hub seen in the last day for 10m | hub |
   | store hub can't reach the Pi | `hub_agent_up < 1` for 5m | hub |
   | store hub falling behind the Pi's orders | `hub_feed_lag_seconds > 120` for 3m (hub ≥ 0.4.2: the lag also grows while polls bring events the hub can't hand on) | hub |
   | hub feed stalled | `hub_feed_stalled > 0` for 2m, **prod only** (hub ≥ 0.4.2: `HUB_FEED_STALL_POLLS`, 3, polls in a row that brought events and handed none on; prod 2026-11-13 went 19 h without callouts this way) | hub |
@@ -531,6 +531,29 @@ move through any module, your phone buzzes.**
   The **store-hub** group covers the hub, now only the store's callout box
   (spoken callouts + the store TVs). Its SoftTouch rule and the hub's own
   Pushover pages went with SoftTouch (2026-11-11).
+
+  **Telemetry silence** (CARD-480, round trust-1, 2026-12-12): ONE low-priority
+  rule, `quicc-telemetry-silent` ("prod telemetry not reaching home", severity
+  `warn`, module `telemetry`, no tenant: one message). It fires when home's
+  collector is not scraped (`up{job="otel-collector"}`), or nothing has come
+  from prod main (`main_info`, 10m), a Pi seen in the last day (`agent_disk_free`,
+  15m) or a hub seen in the last day (`hub_info`, 10m); the summary names which.
+  It says telemetry only: the devices may be working. It replaced the per-source
+  rules `quicc-silence-collector`, `quicc-silence-main`, `quicc-silence-pi` and
+  `quicc-hub-silent`, which paged "stopped reporting" / "callouts are silent"
+  while the box served prod and its collector sent nothing (ISS-351). A Pi main
+  has no stream from is main's own page (agentsync's offline pager, main
+  contract "Agent offline pager"), never a Grafana rule. Nothing measures the
+  hub's work from main yet: the hub talks only to the Pi on the store's LAN.
+
+  **What a page says** (CARD-481): only what its query measured, and which side
+  serves prod. Every rule has query `S` (main's `lease_serving{side}`: 1 home,
+  2 the box, 3 both in a change-over, 0 not known) and the annotation `serving`
+  ("Serving prod: home." / "the box (the cloud standby)" / "not known here ...:
+  see https://main.quiccpos.com/status"); `contactpoints.yaml` prints it under
+  the summary. Both are YAML anchors on the first rule (`&serving_query`,
+  `&serving`). `tests/test_alert_texts.py` lints every rule (home and cloud):
+  no retired path, no unmeasured-consequence phrase, the serving side on each.
 
   The two **placement** rules (main's channel orders, `DURABILITY-PLAN.md`)
   read main's `orders.refusals` / `orders.placements` / `orders.placements.sweeps`

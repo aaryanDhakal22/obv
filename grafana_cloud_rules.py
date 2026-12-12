@@ -7,8 +7,10 @@
 Home's `grafana/provisioning/alerting/rules.yaml` is the one place a rule is written. This script picks the rules that
 only read series the cloud set carries (the metric allowlist of `otel-cloud.yaml`; a rule that reads anything else is
 refused, never silently sent), rewrites them for Grafana Cloud (one environment, `prod`; the cloud's own Prometheus
-datasource) and adds the few rules only the cloud side can have: main silent, the dead-man's switch (no data from home's
-collector), a Pi not connected, the storefront's errors and outbox. Output: `grafana-cloud/alert-rules.json` (rule
+datasource) and adds the few rules only the cloud side can have: the dead-man's switch (no prod telemetry reaches Grafana
+Cloud: from home's collector or the box's; it says telemetry only, CARD-480), a Pi not connected, the storefront's
+errors and outbox. Every rule names the side serving prod (query S + annotation `serving`, copied from home's rules,
+CARD-481). Output: `grafana-cloud/alert-rules.json` (rule
 groups + the Pushover contact point + the policy), applied by the owner through Grafana's provisioning API (README
 "Paging from outside"). A test fails when the committed file differs from what this script makes, so a rule file change
 without regenerating cannot land.
@@ -38,8 +40,7 @@ SETTINGS: dict[str, tuple[str, str]] = {
     "FOLDER_UID": ("quicc-prod", "the Grafana Cloud folder the rule groups live in (create it first)"),
     "FOLDER_TITLE": ("Quicc prod", "its title"),
     "DATASOURCE_UID": ("grafanacloud-prom", "the cloud stack's managed Prometheus datasource uid (UNKNOWN until read off the stack: Connections > Data sources)"),
-    "MAIN_SILENT_WINDOW": ("5m", "no sse_clients_active for this long = main is down (home's or the box's)"),
-    "DEADMAN_WINDOW": ("5m", "no main_info for this long = no data from home's collector at all (the dead-man's switch)"),
+    "DEADMAN_WINDOW": ("5m", "no main_info for this long = no prod telemetry reaches Grafana Cloud (the dead-man's switch; telemetry only)"),
     "PI_OFFLINE_FOR": ("5m", "a Pi's sse_connected stays 0 this long = Pi offline"),
     "STOREFRONT_ERRORS_WINDOW": ("10m", "storefront_errors_total is counted over this window"),
     "STOREFRONT_ERRORS_MAX": ("0", "more than this many storefront errors in the window = page"),
@@ -65,9 +66,11 @@ CARRIED = {
     "quicc-counter-sync-age": "payments",
     "quicc-counter-payment-errors": "payments", "quicc-money-card-hold-failed": "payments",
     "quicc-money-flagged": "payments",
-    "quicc-hub-pi-down": "devices", "quicc-hub-feed-stalled": "devices", "quicc-silence-pi": "devices",
+    "quicc-hub-pi-down": "devices", "quicc-hub-feed-stalled": "devices",
     "quicc-pi-crash-loop": "devices", "quicc-runtime-panics": "devices",
 }
+# A group's title is its name on the stack: renaming one leaves the old group behind (its rules keep paging), so
+# "Silence (main, collector)" keeps its title though it holds only the dead-man's switch since CARD-480.
 GROUPS = {"orders": "Orders", "payments": "Payments and money", "devices": "Pis, printers and hub", "silence": "Silence (main, collector)", "storefront": "Storefront"}
 
 # Names that are PromQL, not metrics.
@@ -184,35 +187,50 @@ def _seconds(w: str) -> int:
     return int(m.group(1)) * {"s": 1, "m": 60, "h": 3600, "d": 86400}[m.group(2)]
 
 
+def serving_side() -> tuple[dict, str]:
+    """Home's query S (which side serves prod: main's lease.serving) and its `serving` words (CARD-481): every home
+    rule carries both (YAML anchors on the first rule); the cloud-only rules get the same."""
+    home = yaml.safe_load(HOME_RULES.read_text())
+    for g in home["groups"]:
+        for r in g["rules"]:
+            for d in r["data"]:
+                if d["refId"] == "S":
+                    return copy.deepcopy(d), r["annotations"]["serving"]
+    raise SystemExit(f"{HOME_RULES.name}: no rule has the serving-side query S")
+
+
 def _new(uid: str, title: str, group: str, expr: str, op: str, value: float, for_: str, no_data: str, module: str,
          severity: str, summary: str, st: dict[str, str], lookback: int, labels: dict | None = None) -> dict:
+    s_query, s_words = serving_side()
+    s_query["datasourceUid"] = st["DATASOURCE_UID"]
+    s_query["model"]["datasource"] = {"type": "prometheus", "uid": st["DATASOURCE_UID"]}
     return {
         "uid": "cloud-" + uid, "title": title, "ruleGroup": GROUPS[group], "folderUID": st["FOLDER_UID"], "orgID": 1,
-        "condition": "C", "data": [_prom("A", expr, st, lookback), _threshold(op, value)],
+        "condition": "C", "data": [_prom("A", expr, st, lookback), s_query, _threshold(op, value)],
         "noDataState": no_data, "execErrState": "Alerting", "for": for_,
         "labels": {"team": "orders", "module": module, "severity": severity, "deployment_environment": "prod", **(labels or {})},
-        "annotations": {"summary": summary}, "isPaused": False,
+        "annotations": {"summary": summary, "serving": s_words}, "isPaused": False,
     }
 
 
 def cloud_only_rules(st: dict[str, str]) -> list[dict]:
-    w, d = st["MAIN_SILENT_WINDOW"], st["DEADMAN_WINDOW"]
+    d = st["DEADMAN_WINDOW"]
     sw = st["STOREFRONT_ERRORS_WINDOW"]
     return [
-        _new("main-silent", "prod main is down (no SSE gauge)", "silence",
-             f'absent_over_time(sse_clients_active{{deployment_environment="prod"}}[{w}])', "gt", 0, "0m", "OK",
-             "main", "critical",
-             f"No sse_clients_active from prod for {w}: main is not reporting (home's or the box's). If home is down the box should have taken over: check the box.",
-             st, _seconds(w) + 60),
-        _new("deadman", "no data from home's collector (dead-man's switch)", "silence",
+        # CARD-480 (round trust-1): ONE telemetry-silence rule here. It measures only that prod's main.info stopped
+        # arriving: home's collector (the NAS) sends the cloud set while home serves, the box's while the box serves,
+        # so silence means the telemetry path, never "the box is not serving" (ISS-351, 2026-12-12 16:20: the box
+        # served while its starved collector sent nothing). Serving is paged by the box's watcher (its takeover) and
+        # main (a Pi it has no stream from). It replaced cloud-main-silent (the same gap, one more page).
+        _new("deadman", "no prod telemetry at Grafana Cloud (dead-man's switch)", "silence",
              f'absent_over_time(main_info{{deployment_environment="prod"}}[{d}])', "gt", 0, "0m", "OK",
-             "collector", "critical",
-             f"Nothing from prod's collector for {d}: home (or its connection to Grafana Cloud) is down and the box is not serving either.",
+             "telemetry", "warn",
+             f"Grafana Cloud has received no main.info from prod for {d}: no prod telemetry is arriving here, from home's collector (the NAS) or the box's. This measures the telemetry path only, the devices may be working: the box pages its own takeover, and https://main.quiccpos.com/status says who serves.",
              st, _seconds(d) + 60),
         _new("pi-offline", "a Pi is not connected to main", "devices",
              'min by (deployment_environment, tenant) (sse_connected{deployment_environment="prod"})', "lt", 1,
              st["PI_OFFLINE_FOR"], "OK", "agent", "page",
-             f"The Pi of {{{{ $labels.tenant }}}} has had no SSE link to main for {st['PI_OFFLINE_FOR']}: the store runs on its offline mode.",
+             f"The Pi of {{{{ $labels.tenant }}}} reports no SSE stream to main for {st['PI_OFFLINE_FOR']} (sse.connected = 0).",
              st, 600),
         _new("storefront-errors", "storefront errors", "storefront",
              f'sum by (deployment_environment) (increase(storefront_errors_total{{deployment_environment="prod"}}[{sw}]))',
@@ -271,7 +289,7 @@ def build(st: dict[str, str] | None = None) -> dict:
     settings_pushover = {"apiToken": "${PUSHOVER_APP_TOKEN}", "userKey": "${PUSHOVER_USER_KEY}", "sound": "siren",
                          "priority": "1", "okPriority": "0", "retry": "60", "expire": "3600",
                          "title": ENV_PREFIX + '{{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE · {{ len .Alerts.Firing }} problem(s){{ else }}Quicc · back to normal{{ end }}',
-                         "message": '{{ range .Alerts.Firing }}PROBLEM · {{ index .Labels "alertname" }}\n{{ index .Annotations "summary" }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED · {{ index .Labels "alertname" }}\n{{ end }}'}
+                         "message": '{{ range .Alerts.Firing }}PROBLEM · {{ index .Labels "alertname" }}\n{{ index .Annotations "summary" }}{{ with index .Annotations "serving" }}\n{{ . }}{{ end }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED · {{ index .Labels "alertname" }}\n{{ end }}'}
     if st["PUSHOVER_DEVICE"]:
         settings_pushover["device"] = st["PUSHOVER_DEVICE"]
     return {

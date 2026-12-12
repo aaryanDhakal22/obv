@@ -69,11 +69,11 @@ def test_a_rule_reading_a_series_the_cloud_lacks_is_refused(monkeypatch):
 def test_the_four_pages_the_owner_asked_for_exist():
     d = json.loads(g.OUT.read_text())
     rules = {r["uid"]: r for grp in d["ruleGroups"] for r in grp["rules"]}
-    silent = rules["cloud-main-silent"]
-    assert "absent_over_time(sse_clients_active" in silent["data"][0]["model"]["expr"] and "[5m]" in silent["data"][0]["model"]["expr"]
-    assert silent["noDataState"] == "OK" and silent["for"] == "0m"  # absent returns 1 when missing; no rows when healthy
+    # CARD-480: main-silent folded into the dead-man's switch (one telemetry-silence page, never two for one gap)
+    assert "cloud-main-silent" not in rules and "cloud-silence-pi" not in rules
     dead = rules["cloud-deadman"]
     assert "absent_over_time(main_info" in dead["data"][0]["model"]["expr"] and "[5m]" in dead["data"][0]["model"]["expr"]
+    assert dead["noDataState"] == "OK" and dead["for"] == "0m"  # absent returns 1 when missing; no rows when healthy
     assert "cloud-pi-offline" in rules and "sse_connected" in rules["cloud-pi-offline"]["data"][0]["model"]["expr"]
     for uid in ("cloud-ord-agent-print", "cloud-counter-payment-errors", "cloud-money-card-hold-failed", "cloud-storefront-errors"):
         assert uid in rules, uid
@@ -84,17 +84,17 @@ def test_the_four_pages_the_owner_asked_for_exist():
 
 
 def test_every_window_is_a_setting():
-    st = g.settings({}, {"MAIN_SILENT_WINDOW": "9m", "DEADMAN_WINDOW": "12m", "PI_OFFLINE_FOR": "7m", "STOREFRONT_OUTBOX_AGE_S": "99"})
+    st = g.settings({}, {"DEADMAN_WINDOW": "12m", "PI_OFFLINE_FOR": "7m", "STOREFRONT_OUTBOX_AGE_S": "99"})
     d = g.build(st)
     rules = {r["uid"]: r for grp in d["ruleGroups"] for r in grp["rules"]}
-    assert "[9m]" in rules["cloud-main-silent"]["data"][0]["model"]["expr"]
     assert "[12m]" in rules["cloud-deadman"]["data"][0]["model"]["expr"]
     assert rules["cloud-pi-offline"]["for"] == "7m"
-    assert rules["cloud-storefront-outbox-stuck"]["data"][1]["model"]["conditions"][0]["evaluator"]["params"] == [99.0]
+    stuck = rules["cloud-storefront-outbox-stuck"]
+    assert next(q for q in stuck["data"] if q["refId"] == "C")["model"]["conditions"][0]["evaluator"]["params"] == [99.0]
     with pytest.raises(SystemExit):
         g.settings({}, {"NOT_A_SETTING": "1"})
     with pytest.raises(SystemExit):
-        g.build(g.settings({}, {"MAIN_SILENT_WINDOW": "five minutes"}))
+        g.build(g.settings({}, {"DEADMAN_WINDOW": "five minutes"}))
 
 
 def test_env_overrides_apply_only_to_a_regeneration():
@@ -114,7 +114,7 @@ def test_an_absent_rule_never_turns_no_data_into_a_page():
     doc = g.build(DEFAULTS)
     absent = [r for grp in doc["ruleGroups"] for r in grp["rules"]
               if any(g._bare_absent(d["model"].get("expr", "")) for d in r["data"] if d["datasourceUid"] != "__expr__")]
-    assert {r["uid"] for r in absent} >= {"cloud-deadman", "cloud-main-silent"}
+    assert {r["uid"] for r in absent} >= {"cloud-deadman"}
     assert all(r["noDataState"] == "OK" for r in absent)
 
 

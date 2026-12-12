@@ -62,6 +62,7 @@ processors:
           # main up (absent = down) and what it runs
           - sse.clients.active            # main: streams open (home's "main reports nothing" rule)
           - main.info                     # main: version
+          - lease.serving                 # main: 1 while it serves, side home / cloud (every page names the side, CARD-481)
           - main.panics                   # main: recovered panics, per where
           # orders moving
           - orders.placements             # main: placements per result (orders / min; expired)

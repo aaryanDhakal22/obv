@@ -4,8 +4,16 @@ apiVersion: 1
 # Every rule is tagged team=orders so policies.yaml routes it to Pushover.
 #
 # noDataState=OK on purpose: no orders → no series → not a problem. These alert
-# on *failures/backlog*, not on absence of traffic. Silence is caught by the
-# `telemetry-silence` group at the bottom (absent_over_time on heartbeats).
+# on *failures/backlog*, not on absence of traffic. Silence is the one
+# low-priority `telemetry-silence` rule at the bottom: it says telemetry stopped,
+# never that a device did (CARD-480).
+#
+# What a page says (CARD-481, round trust-1; tests/test_alert_texts.py): only
+# what its query measured (no guessed consequence: "callouts are silent", "the
+# box is not serving"), and which side serves prod: every rule carries query S
+# (main's lease.serving) and the `serving` annotation that turns it into words
+# (contactpoints.yaml prints it under the summary). Both are YAML anchors on the
+# first rule (&serving_query, &serving) repeated in every other.
 # Every rule keeps `deployment_environment` + `tenant`, so policies.yaml routes
 # prod to a loud page; staging and dev nowhere (owner 2026-11-13).
 #
@@ -33,6 +41,17 @@ deleteRules:
   # Read orders_persisted_total, the queue reader's counter (gone with it): it could never be above 0.
   - orgId: 1
     uid: quicc-floor-no-events
+  # CARD-480 (round trust-1): the per-source silence rules paged on OTLP silence alone (ISS-351, 2026-12-12: the box
+  # served, its collector was starved, and "hub stopped", "Pi stopped" paged while both worked). One rule now:
+  # quicc-telemetry-silent; a Pi main has no stream from is main's own page (agentsync.offline_pager).
+  - orgId: 1
+    uid: quicc-silence-collector
+  - orgId: 1
+    uid: quicc-silence-main
+  - orgId: 1
+    uid: quicc-silence-pi
+  - orgId: 1
+    uid: quicc-hub-silent
 
 groups:
   - orgId: 1
@@ -47,7 +66,8 @@ groups:
         for: 0m
         labels: { team: orders, module: main, severity: page }
         annotations:
-          summary: "main/ outbox dispatch errored {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (handler={{ $labels.handler }}) — order persisted but the SSE push failed."
+          summary: "main's outbox dispatch (handler={{ $labels.handler }}) errored {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (outbox.events.failed). The event stays in main's outbox."
+          serving: &serving "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
         noDataState: OK
         execErrState: Error
         data:
@@ -55,6 +75,10 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant, handler) (increase(outbox_events_failed_total[10m]))" }
+          # S: which side serves prod (main's lease.serving, CARD-481): 1 home, 2 the box, 3 both (a change-over),
+          #    0 not known (no main's last value in 3 min says 1). Never empty (or vector(0)), so it can never turn a
+          #    rule into NoData. Every rule below repeats it (*serving_query) with its words (*serving).
+          - &serving_query { refId: S, relativeTimeRange: { from: 300, to: 0 }, datasourceUid: prometheus, model: { refId: S, instant: true, expr: "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))" } }
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -69,7 +93,8 @@ groups:
         for: 5m
         labels: { team: orders, module: main, severity: page }
         annotations:
-          summary: "main/ has had {{ printf \"%.0f\" $values.A.Value }}+ pending outbox row(s) (handler={{ $labels.handler }}) without ever emptying for 15m — dispatch is stalled."
+          summary: "main's outbox (handler={{ $labels.handler }}) has held {{ printf \"%.0f\" $values.A.Value }}+ pending row(s) for 15m without once emptying (outbox.events.pending)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -77,6 +102,7 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant, handler) (min_over_time(outbox_events_pending[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -93,7 +119,8 @@ groups:
         for: 1m
         labels: { team: orders, module: agent, severity: page }
         annotations:
-          summary: "agent/ printed {{ printf \"%.0f\" $values.A.Value }} order(s) nowhere in 10m (even after failover){{ if gt $values.B.Value 0.0 }}, {{ printf \"%.0f\" $values.B.Value }} printer(s) down 2+ min{{ end }} — the kitchen may be missing a ticket: Resend from Quibase / the terminal."
+          summary: "The Pi printed {{ printf \"%.0f\" $values.A.Value }} order(s) on no printer in 10m, even after failover (orders.print.failed){{ if gt $values.B.Value 0.0 }}; {{ printf \"%.0f\" $values.B.Value }} printer(s) down 2+ min{{ end }}. Resend from Quibase / the terminal."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -109,6 +136,7 @@ groups:
             datasourceUid: __expr__
             # PRINT_MISSES_PAGE = 2 (misses alone), or 1 with a printer down PRINTER_DOWN_FOR = 2m
             model: { refId: D, type: math, expression: "($A >= 2) || ($A > 0 && $B > 0)" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: D, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -120,7 +148,8 @@ groups:
         for: 0m
         labels: { team: orders, module: main, severity: warn }
         annotations:
-          summary: "main/ RPC to the agent timed out {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (type={{ $labels.type }}) — the duplex command channel is degraded."
+          summary: "main's commands to the Pi timed out {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (type={{ $labels.type }}, rpc.timeouts)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -129,6 +158,7 @@ groups:
             datasourceUid: prometheus
             # terminal.relay (the call center's remote terminal) has its own rule: quicc-cc-relay-failing
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant, type) (increase(rpc_timeouts_total{type!=\"terminal.relay\"}[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -142,7 +172,8 @@ groups:
         for: 0m
         labels: { team: orders, module: main, severity: page }
         annotations:
-          summary: "main/ broadcast {{ printf \"%.0f\" $values.A.Value }} order frame(s) in 10m with NO agent subscribed — the SSE link is down; tickets are queued (outbox retry) and won't print until the agent reconnects."
+          summary: "main had {{ printf \"%.0f\" $values.A.Value }} order frame(s) in 10m with no Pi stream connected to take them (sse.events.broadcast, no_subscribers). main's outbox sends them again when the Pi reconnects."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -150,6 +181,7 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (increase(sse_events_broadcast_total{event_type=\"order\", result=\"no_subscribers\"}[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -164,7 +196,8 @@ groups:
         for: 15m
         labels: { team: orders, module: agent, severity: warn }
         annotations:
-          summary: "agent/ has {{ printf \"%.0f\" $values.A.Value }} floor change(s) not synced to main for 15m+ — main's order status is stale until the agent reaches it again."
+          summary: "The Pi reports {{ printf \"%.0f\" $values.A.Value }} floor change(s) waiting to reach main for 15m+ (floor.sync.backlog)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -172,6 +205,7 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant) (max_over_time(floor_sync_backlog[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -188,7 +222,8 @@ groups:
         for: 10m
         labels: { team: orders, module: main, severity: warn }
         annotations:
-          summary: "Orders took {{ printf \"%.0f\" $values.A.Value }}s (p95) from placed to picked up by the store's Pi, for 10m — the Pi or its link is slow; check the store's order page and the Pi."
+          summary: "Orders took {{ printf \"%.0f\" $values.A.Value }}s (p95) from placed to picked up by the store's Pi, for 10m (orders.pickup.latency). Check the store's order page and the Pi."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -196,6 +231,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "histogram_quantile(0.95, sum by (le, deployment_environment, tenant) (increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\"}[5m])))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # PICKUP_P95_SECONDS = 30
@@ -212,7 +248,8 @@ groups:
         for: 2m
         labels: { team: orders, module: main, severity: critical }
         annotations:
-          summary: "main/ has {{ printf \"%.0f\" $values.A.Value }} order(s) the agent has not acknowledged for 3+ minutes — check the Pi and the tablet now."
+          summary: "main has {{ printf \"%.0f\" $values.A.Value }} order(s) the Pi has not acknowledged for 3+ minutes (orders.unacked). Check the Pi and the tablet now."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -220,6 +257,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant) (max_over_time(orders_unacked{deployment_environment=~\"prod|staging\"}[5m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -234,6 +272,7 @@ groups:
         labels: { team: orders, module: agent, severity: warn }
         annotations:
           summary: "The Pi reports a problem ({{ printf \"%.0f\" $values.A.Value }} signal(s)): SD-card errors, low disk or overheating — see /admin/v1/agents/health; a failing SD card means swap in the spare."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -244,6 +283,7 @@ groups:
               refId: A
               instant: true
               expr: "sum by (deployment_environment, tenant) ((max by (deployment_environment, tenant) ({__name__=~\"agent_sd_errors\", deployment_environment=~\"prod|staging\"}) > bool 0) + (min by (deployment_environment, tenant) ({__name__=~\"agent_disk_free(_bytes)?\", deployment_environment=~\"prod|staging\"}) < bool 500000000) + (max by (deployment_environment, tenant) ({__name__=~\"agent_temp(_celsius)?\", deployment_environment=~\"prod|staging\"}) > bool 80))"
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -266,6 +306,7 @@ groups:
         labels: { team: orders, module: main, severity: warn }
         annotations:
           summary: "main/ let {{ printf \"%.0f\" $values.A.Value }} online order(s) expire unplaced in 10m — main couldn't finish them before their deadline (check main's logs / the placement sweeper)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -273,6 +314,7 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (increase(orders_placements_total{result=\"expired\"}[10m]) or increase(orders_placements_sweeps_total{action=~\"expired|parked_expired\"}[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -288,6 +330,7 @@ groups:
         labels: { team: orders, module: main, severity: page }
         annotations:
           summary: "main/'s placement sweeper voided {{ printf \"%.0f\" $values.A.Value }} online order(s) in 10m — a card was held but the order couldn't be saved; the hold was released and the customer has no order."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -295,48 +338,32 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (increase(orders_placements_sweeps_total{action=\"voided\"}[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
 
   # The store hub (quicc-hub on iris, Lombardi's): the callout box (spoken
-  # order callouts + the store TVs). If it stops, can't reach the Pi, or
-  # falls behind the Pi's feed, callouts silently stop. (Its SoftTouch rule
-  # and Pushover pages went with SoftTouch, 2026-11-11.)
+  # order callouts + the store TVs). Every rule here reads what the hub itself
+  # reports (its link to the Pi, its feed lag, a stalled feed). The hub talks
+  # only to the Pi on the store's LAN; main never sees it, so "the hub sent
+  # nothing" is telemetry silence only: quicc-telemetry-silent (CARD-480),
+  # never a page here (ISS-351: 16:11 "Order callouts are silent" while the hub
+  # worked and only its OTLP export failed). (Its SoftTouch rule and Pushover
+  # pages went with SoftTouch, 2026-11-11.)
   - orgId: 1
     name: store-hub
     folder: Order pipeline
     interval: 1m
     rules:
-      - uid: quicc-hub-silent
-        title: store hub stopped reporting
-        condition: C
-        for: 5m
-        labels: { team: orders, module: hub, severity: critical }
-        annotations:
-          summary: "Store {{ $labels.tenant }}: the store hub sent nothing for 10 minutes (stopped, iris off, or OTLP broken). Order callouts are silent — restart it on iris (systemctl --user restart quicc-hub; before hub 0.4.2 the tmux session hub)."
-        noDataState: OK
-        execErrState: Error
-        data:
-          - refId: A
-            relativeTimeRange: { from: 86400, to: 0 }
-            datasourceUid: prometheus
-            model:
-              refId: A
-              instant: true
-              # Every hub seen in the last day, minus the ones heard from in the last 10 min.
-              expr: "(max by (deployment_environment, tenant) (max_over_time(hub_info{deployment_environment=\"prod\"}[1d])) * 0 + 1) unless (max by (deployment_environment, tenant) (max_over_time(hub_info{deployment_environment=\"prod\"}[10m])))"
-          - refId: C
-            datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
-
       - uid: quicc-hub-pi-down
         title: store hub can't reach the Pi
         condition: C
         for: 5m
         labels: { team: orders, module: hub, severity: page }
         annotations:
-          summary: "Store {{ $labels.tenant }}: the hub's status calls to the Pi have failed for 5 minutes. The hub gets no READY events to call out and the tablets show the hub down."
+          summary: "Store {{ $labels.tenant }}: the hub reports its status calls to the Pi failing for 5 minutes (hub.agent.up = 0)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -344,6 +371,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "min by (deployment_environment, tenant) (hub_agent_up{deployment_environment=~\"prod|staging\"})" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: lt, params: [1] } } ] }
@@ -354,7 +382,8 @@ groups:
         for: 3m
         labels: { team: orders, module: hub, severity: page }
         annotations:
-          summary: "Store {{ $labels.tenant }}: the hub is {{ printf \"%.0f\" $values.A.Value }}s behind the Pi's feed (normally under 40 s). Order callouts are late."
+          summary: "Store {{ $labels.tenant }}: the hub reports it is {{ printf \"%.0f\" $values.A.Value }}s behind the Pi's order feed (hub.feed.lag.seconds; normally under 40 s)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -362,6 +391,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant) (hub_feed_lag_seconds{deployment_environment=~\"prod|staging\"})" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [120] } } ] }
@@ -376,7 +406,8 @@ groups:
         for: 2m
         labels: { team: orders, module: hub, severity: page }
         annotations:
-          summary: "Store {{ $labels.tenant }}: the hub keeps reading the Pi's order feed but hands nothing on, so no order is called out. Restart it on iris (systemctl --user restart quicc-hub); if it stays, stop it, delete feed_cursor in ~/quicc-hub/data/hub.db and start it (quicc-ops deploy/hub/README.md)."
+          summary: "Store {{ $labels.tenant }}: the hub reports it keeps reading the Pi's order feed but hands nothing on (hub.feed.stalled). Restart it on iris (systemctl --user restart quicc-hub); if it stays, stop it, delete feed_cursor in ~/quicc-hub/data/hub.db and start it (quicc-ops deploy/hub/README.md)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -384,6 +415,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant) (hub_feed_stalled{deployment_environment=\"prod\"})" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -413,6 +445,7 @@ groups:
         labels: { team: orders, module: counter, severity: page }
         annotations:
           summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} counter order(s) or change(s) in 10m printed on no kitchen printer, even after failover. Tell the kitchen; Resend to kitchen from the terminal once a printer is back."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -428,6 +461,7 @@ groups:
             datasourceUid: __expr__
             # COUNTER_TICKET_MISSES_PAGE = 2, or 1 with a printer down PRINTER_DOWN_FOR = 2m
             model: { refId: D, type: math, expression: "($A >= 2) || ($A > 0 && $B > 0)" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: D, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -441,7 +475,8 @@ groups:
         for: 0m
         labels: { team: orders, module: counter, severity: page }
         annotations:
-          summary: "Store {{ $labels.tenant }}: main refused or the Pi parked {{ printf \"%.0f\" $values.A.Value }} counter money event(s) in 10m (payment / void / change / drawer / Z). The money is on the Pi but may be missing in main. Counter dashboard → Sync refusals; the Pi page → Overview → parked events."
+          summary: "Store {{ $labels.tenant }}: main refused or the Pi parked {{ printf \"%.0f\" $values.A.Value }} counter money event(s) in 10m (payment / void / change / drawer / Z): main has not stored them. Counter dashboard → Sync refusals; the Pi page → Overview → parked events."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -449,6 +484,7 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (increase(floor_events_received_total{deployment_environment=\"prod\", type=~\"order.placed|order.payment|order.void|order.changed|drawer.opened|drawer.movement|drawer.closed|z.report\", result=~\"invalid|not_found\"}[10m]) or increase(floor_events_sent_total{deployment_environment=\"prod\", service_name=\"quicc-agent\", result=\"parked\"}[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # COUNTER_MONEY_REFUSALS_MAX = 0
@@ -465,6 +501,7 @@ groups:
         labels: { team: orders, module: counter, severity: page }
         annotations:
           summary: "Store {{ $labels.tenant }}: the oldest counter money event on the Pi is {{ printf \"%.0f\" $values.A.Value }}s old and still not in main. Check the Pi ↔ main link and the sync refusals."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -472,6 +509,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant) (floor_sync_oldest_age_seconds{deployment_environment=\"prod\", class=\"money\"})" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # COUNTER_SYNC_AGE_SECONDS = 600
@@ -486,7 +524,8 @@ groups:
         for: 5m
         labels: { team: orders, module: counter, severity: page, hours: opening }
         annotations:
-          summary: "Store {{ $labels.tenant }}: terminal {{ $labels.device }} has had no link to the Pi for 5 minutes during opening hours. Check its power and Wi-Fi / cable; it can't take orders or payments."
+          summary: "Store {{ $labels.tenant }}: the Pi reports terminal {{ $labels.device }} with no link to it for 5 minutes during opening hours (terminal.connected = 0). Check the terminal's power and Wi-Fi / cable."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -494,6 +533,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "min by (deployment_environment, tenant, device) (terminal_connected{deployment_environment=\"prod\"})" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: lt, params: [1] } } ] }
@@ -506,7 +546,8 @@ groups:
         for: 0m
         labels: { team: orders, module: counter, severity: page }
         annotations:
-          summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} counter payments failed in 10m (Counter dashboard → Payment errors). Cashiers may be retrying or taking money that isn't recorded."
+          summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} counter payments failed in 10m (terminal.payments; Counter dashboard → Payment errors)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -514,6 +555,7 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (increase(terminal_payments_total{deployment_environment=\"prod\", result!~\"ok|duplicate|manager_required\"}[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # COUNTER_PAYMENT_ERRORS_MAX = 2 (pages on the 3rd in 10 min)
@@ -529,6 +571,7 @@ groups:
         labels: { team: orders, module: counter, severity: page }
         annotations:
           summary: "Store {{ $labels.tenant }}: the day's close went wrong on the Pi in the last 30 min ({{ printf \"%.0f\" $values.A.Value }} error line(s): Z report build failed / doesn't balance / batch auto-close failed). Counter dashboard → Day-close log lines."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -536,6 +579,7 @@ groups:
             relativeTimeRange: { from: 1800, to: 0 }
             datasourceUid: loki
             model: { refId: A, queryType: instant, expr: "sum by (deployment_environment, tenant) (count_over_time({deployment_environment=\"prod\", service_name=\"quicc-agent\"} |~ `z report: build failed|z report doesn't balance|z report: list pending failed|Batch auto-close failed` [30m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # COUNTER_CLOSE_ERRORS_MAX = 0
@@ -550,7 +594,8 @@ groups:
         for: 0m
         labels: { team: orders, module: counter, severity: page }
         annotations:
-          summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} locked-out PIN / password attempts on the Pi in 15m. Someone is guessing PINs at a terminal (or the Pi page's password)."
+          summary: "Store {{ $labels.tenant }}: the Pi answered {{ printf \"%.0f\" $values.A.Value }} PIN / password attempts with a lockout (429) in 15m: repeated wrong PINs at a terminal, or at the Pi page's password."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -558,6 +603,7 @@ groups:
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (increase(http_server_request_duration_seconds_count{deployment_environment=\"prod\", service_name=\"quicc-agent\", http_response_status_code=\"429\", http_route!=\"/api/diag/report\"}[15m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # /api/diag/report is left out: its 429 is main's report rate limit, not a lockout
@@ -587,7 +633,8 @@ groups:
         for: 2m
         labels: { team: orders, module: callcenter, severity: page, hours: opening }
         annotations:
-          summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} call-center call(s) could not reach the Pi in the last 2m, and it has gone on for 2m (no stream or no answer). The call-center app shows \"store offline\": phone orders can't be placed until the Pi is back on main."
+          summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} call-center call(s) got no answer from the Pi in the last 2m, for 2m (no stream or no answer: rpc.offline / rpc.timeouts, terminal.relay). Each such call shows \"store offline\" in the call-center app and places nothing."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -595,6 +642,7 @@ groups:
             relativeTimeRange: { from: 120, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (increase({__name__=~\"rpc_timeouts_total|rpc_offline_total\", type=\"terminal.relay\"}[2m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # CC_RELAY_FAILS_MAX = 2 (3+ failed calls in every 2-minute window, for CC_RELAY_FAILS_FOR = 2m)
@@ -609,7 +657,8 @@ groups:
         for: 5m
         labels: { team: orders, module: callcenter, severity: warn, hours: opening }
         annotations:
-          summary: "Store {{ $labels.tenant }}: call-center calls take {{ printf \"%.0f\" $values.A.Value }} ms (p95, main → Pi → main) for 5m. Agents wait on every price and Send: check the store's internet and the Pi (Duplex RPC dashboard, Call center relay)."
+          summary: "Store {{ $labels.tenant }}: call-center calls take {{ printf \"%.0f\" $values.A.Value }} ms (p95, main → Pi → main) for 5m. Duplex RPC dashboard, Call center relay."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -617,6 +666,7 @@ groups:
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "histogram_quantile(0.95, sum by (deployment_environment, tenant, le) (rate(rpc_roundtrip_duration_milliseconds_bucket{type=\"terminal.relay\"}[5m])))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # CC_RELAY_P95_MS = 2500
@@ -632,7 +682,8 @@ groups:
         for: 0m
         labels: { team: orders, module: callcenter, severity: page }
         annotations:
-          summary: "{{ printf \"%.0f\" $values.A.Value }} call-center PIN lockout(s) / revoked computer(s) on main in 15m. Someone is guessing PINs at callcenter.quiccpos.com: Store › Staff → Call center devices shows which computer; revoke it."
+          summary: "{{ printf \"%.0f\" $values.A.Value }} call-center PIN lockout(s) / revoked computer(s) on main in 15m (repeated wrong PINs at callcenter.quiccpos.com). Store › Staff → Call center devices shows which computer; revoke it."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -640,76 +691,67 @@ groups:
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: loki
             model: { refId: A, queryType: instant, expr: "sum by (deployment_environment) (count_over_time({deployment_environment=\"prod\", service_name=\"quicc-main\"} |~ `callcenter: PIN lockout|callcenter: device revoked \\(PIN guessing\\)` [15m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             # CC_PIN_LOCKOUTS_MAX = 1 (pages on the 2nd lockout in 15 min; one is a tired agent)
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [1] } } ] }
 
-  # Dead-man rules: an outage that stops telemetry must page, not look green.
-  # Each watches a heartbeat series that is always present while the piece is
-  # up (gauges are re-exported every interval even with no traffic).
+  # Telemetry silence (CARD-480, round trust-1): ONE low-priority rule for every
+  # source that stops reporting to home's collector, never one page per source.
+  # Silence is not an outage: on 2026-12-12 (ISS-351) the box served prod
+  # 15:55-16:39 and its starved collector sent nothing, so home's four silence
+  # rules paged "hub stopped", "Pi stopped", "callouts are silent" while every
+  # device worked. Whether a device works is measured elsewhere: main pages a
+  # Pi it has no stream from (agentsync.offline_pager, contract/main.md "Agent
+  # offline pager"), the box's watcher pages its own takeover, and the rules
+  # above page on what main, the Pi and the hub report. One instance, no
+  # tenant: K, M, P, H are each one number (or vector(...): never empty), so
+  # the summary says which sources are silent and the policy sends one message.
+  # It replaced quicc-silence-collector, quicc-silence-main, quicc-silence-pi and
+  # quicc-hub-silent (deleteRules above).
   - orgId: 1
     name: telemetry-silence
     folder: Order pipeline
     interval: 1m
     rules:
-      - uid: quicc-silence-collector
-        title: OTLP collector down
+      - uid: quicc-telemetry-silent
+        title: prod telemetry not reaching home
         condition: C
         for: 5m
-        labels: { team: orders, module: stack, severity: critical, deployment_environment: prod }
+        labels: { team: orders, module: telemetry, severity: warn, deployment_environment: prod }
         annotations:
-          summary: "Prometheus can't scrape the OTLP collector: no traces, metrics or logs from any service are arriving. Check `docker compose ps` in observability/ on the home server."
-        noDataState: Alerting
+          summary: "Telemetry from prod is not reaching home's collector (the NAS):{{ if gt $values.K.Value 0.0 }} home's collector is not being scraped (up{job=otel-collector});{{ end }}{{ if gt $values.M.Value 0.0 }} nothing from main for 10m;{{ end }}{{ if gt $values.P.Value 0.0 }} nothing from {{ printf \"%.0f\" $values.P.Value }} Pi(s) for 15m;{{ end }}{{ if gt $values.H.Value 0.0 }} nothing from {{ printf \"%.0f\" $values.H.Value }} store hub(s) for 10m;{{ end }} this measures telemetry only, the devices may be working (main pages a Pi it has no stream from; the box pages its own takeover). While the box serves prod, otlp.quiccpos.com reaches the box's collector, which sends only the filtered set to Grafana Cloud, so home's collector gets nothing."
+          serving: *serving
+        noDataState: OK
         execErrState: Error
         data:
-          - refId: A
+          # K: home's collector not scraped (1) or scraped (0); no up series at all counts as not scraped.
+          - refId: K
             relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
-            model: { refId: A, instant: true, expr: "max(up{job=\"otel-collector\"})" }
-          - refId: C
-            datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: lt, params: [1] } } ] }
-
-      - uid: quicc-silence-main
-        title: prod main stopped reporting
-        condition: C
-        for: 5m
-        labels: { team: orders, module: main, severity: critical, deployment_environment: prod }
-        annotations:
-          summary: "No telemetry from prod main for 10 minutes: main is down, or its OTLP export is broken. Orders may not be reaching the store."
-        noDataState: OK
-        execErrState: Error
-        data:
-          - refId: A
+            model: { refId: K, instant: true, expr: "(max(up{job=\"otel-collector\"}) < bool 1) or vector(1)" }
+          # M: no main.info from prod main for 10 min (1) or some (0).
+          - refId: M
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
-            model: { refId: A, instant: true, expr: "absent_over_time(sse_clients_active{service_name=\"quicc-main\", deployment_environment=\"prod\"}[10m])" }
-          - refId: C
-            datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
-
-      - uid: quicc-silence-pi
-        title: a prod Pi stopped reporting
-        condition: C
-        for: 10m
-        labels: { team: orders, module: agent, severity: critical, deployment_environment: prod }
-        annotations:
-          summary: "Store {{ $labels.tenant }}: its Pi sent no heartbeat for 15 minutes (powered off, offline, or OTLP not configured). Main's own agent-offline page covers opening hours."
-        noDataState: OK
-        execErrState: Error
-        data:
-          - refId: A
+            model: { refId: M, instant: true, expr: "max(absent_over_time(main_info{deployment_environment=\"prod\"}[10m])) or vector(0)" }
+          # P: the Pis seen in the last day and silent for 15 min; H: the same for the hubs, 10 min.
+          - refId: P
             relativeTimeRange: { from: 86400, to: 0 }
             datasourceUid: prometheus
-            model:
-              refId: A
-              instant: true
-              # Every Pi seen in the last day, minus the ones heard from in the last 15 min.
-              expr: "(max by (deployment_environment, tenant) (max_over_time({__name__=~\"agent_disk_free(_bytes)?\", deployment_environment=\"prod\"}[1d])) * 0 + 1) unless (max by (deployment_environment, tenant) (max_over_time({__name__=~\"agent_disk_free(_bytes)?\", deployment_environment=\"prod\"}[15m])))"
+            model: { refId: P, instant: true, expr: "count((max by (deployment_environment, tenant) (max_over_time({__name__=~\"agent_disk_free(_bytes)?\", deployment_environment=\"prod\"}[1d])) * 0 + 1) unless (max by (deployment_environment, tenant) (max_over_time({__name__=~\"agent_disk_free(_bytes)?\", deployment_environment=\"prod\"}[15m])))) or vector(0)" }
+          - refId: H
+            relativeTimeRange: { from: 86400, to: 0 }
+            datasourceUid: prometheus
+            model: { refId: H, instant: true, expr: "count((max by (deployment_environment, tenant) (max_over_time(hub_info{deployment_environment=\"prod\"}[1d])) * 0 + 1) unless (max by (deployment_environment, tenant) (max_over_time(hub_info{deployment_environment=\"prod\"}[10m])))) or vector(0)" }
+          - *serving_query
+          - refId: D
+            datasourceUid: __expr__
+            model: { refId: D, type: math, expression: "$K + $M + $P + $H" }
           - refId: C
             datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
+            model: { refId: C, type: threshold, expression: D, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
 
   # Runtime failures that need a person: crash loops, panics, money that main
   # stored but flagged (L-3). main's Postgres backup rules (quicc-backup-failed,
@@ -730,6 +772,7 @@ groups:
         labels: { team: orders, module: agent, severity: page }
         annotations:
           summary: "Store {{ $labels.tenant }}: the Pi's agent restarted {{ printf \"%.0f\" $values.A.Value }} times in 15 min (crash loop, watchdog kills or out of memory). journalctl -u quicc-agent -n 200 on the Pi; /var/lib/quicc-agent/crash-*.txt; deploy/pi/RECOVERY.md \"Crash loop\"."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -737,6 +780,7 @@ groups:
             relativeTimeRange: { from: 900, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant) (resets(agent_uptime_seconds{deployment_environment=~\"prod|staging\"}[15m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [2] } } ] }
@@ -749,6 +793,7 @@ groups:
         labels: { team: orders, module: runtime, severity: page }
         annotations:
           summary: "{{ $labels.service_name }} recovered {{ printf \"%.0f\" $values.A.Value }} panic(s) in 10 min (where={{ $labels.where }}): the work in that goroutine / handler was dropped. The stack is in the logs (Loki, level=error)."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -756,6 +801,7 @@ groups:
             relativeTimeRange: { from: 600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant, service_name, where) (increase({__name__=~\"agent_panics_total|main_panics_total\", deployment_environment=~\"prod|staging\"}[10m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -767,7 +813,8 @@ groups:
         for: 0m
         labels: { team: orders, module: main, severity: page }
         annotations:
-          summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} card hold {{ $labels.op }}(s) failed in 30 min: a customer may be charged for a cancelled order, or not charged for a delivered one. Check Store › Payments and Square's dashboard."
+          summary: "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} card hold {{ $labels.op }}(s) failed in 30 min (card_holds.failed). Check Store › Payments and Square's dashboard."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -775,6 +822,7 @@ groups:
             relativeTimeRange: { from: 1800, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant, op) (increase(card_holds_failed_total{deployment_environment=~\"prod|staging\"}[30m]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -787,6 +835,7 @@ groups:
         labels: { team: orders, module: counter, severity: page }
         annotations:
           summary: "Store {{ $labels.tenant }}: a Z report main stored doesn't balance (source={{ $labels.source }}, difference {{ printf \"%.0f\" $values.A.Value }}¢ on the last one): money is missing or counted twice. Compare Store › Reports › Z with the Pi's."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -794,6 +843,7 @@ groups:
             relativeTimeRange: { from: 86400, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant, source) (abs(last_over_time(dayclose_z_difference_cents{deployment_environment=~\"prod|staging\"}[1d]))) or on (deployment_environment, tenant) (sum by (deployment_environment, tenant) (increase(dayclose_z_stored_total{balanced=\"false\", deployment_environment=~\"prod|staging\"}[1d])) > 0)" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
@@ -806,6 +856,7 @@ groups:
         labels: { team: orders, module: main, severity: warn }
         annotations:
           summary: "Store {{ $labels.tenant }}: main stored {{ printf \"%.0f\" $values.A.Value }} money event(s) in 1 h with a flag ({{ $labels.type }} / {{ $labels.code }}): stored, but something didn't add up. Look them up in main's logs."
+          serving: *serving
         noDataState: OK
         execErrState: Error
         data:
@@ -813,6 +864,7 @@ groups:
             relativeTimeRange: { from: 3600, to: 0 }
             datasourceUid: prometheus
             model: { refId: A, instant: true, expr: "sum by (deployment_environment, tenant, type, code) (increase(money_flags_total{deployment_environment=~\"prod|staging\"}[1h]))" }
+          - *serving_query
           - refId: C
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }

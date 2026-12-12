@@ -4,7 +4,6 @@
     "FOLDER_UID": "quicc-prod",
     "FOLDER_TITLE": "Quicc prod",
     "DATASOURCE_UID": "grafanacloud-prom",
-    "MAIN_SILENT_WINDOW": "5m",
     "DEADMAN_WINDOW": "5m",
     "PI_OFFLINE_FOR": "5m",
     "STOREFRONT_ERRORS_WINDOW": "10m",
@@ -52,6 +51,23 @@
               }
             },
             {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
               "refId": "C",
               "datasourceUid": "__expr__",
               "model": {
@@ -81,7 +97,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "agent/ has {{ printf \"%.0f\" $values.A.Value }} floor change(s) not synced to main for 15m+ \u2014 main's order status is stale until the agent reaches it again."
+            "summary": "The Pi reports {{ printf \"%.0f\" $values.A.Value }} floor change(s) waiting to reach main for 15m+ (floor.sync.backlog).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -137,6 +154,23 @@
               }
             },
             {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
               "refId": "C",
               "datasourceUid": "__expr__",
               "model": {
@@ -166,7 +200,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "agent/ printed {{ printf \"%.0f\" $values.A.Value }} order(s) nowhere in 10m (even after failover){{ if gt $values.B.Value 0.0 }}, {{ printf \"%.0f\" $values.B.Value }} printer(s) down 2+ min{{ end }} \u2014 the kitchen may be missing a ticket: Resend from Quibase / the terminal."
+            "summary": "The Pi printed {{ printf \"%.0f\" $values.A.Value }} order(s) on no printer in 10m, even after failover (orders.print.failed){{ if gt $values.B.Value 0.0 }}; {{ printf \"%.0f\" $values.B.Value }} printer(s) down 2+ min{{ end }}. Resend from Quibase / the terminal.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -189,6 +224,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "sum by (deployment_environment, tenant, handler) (increase(outbox_events_failed_total[10m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -225,7 +277,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "main/ outbox dispatch errored {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (handler={{ $labels.handler }}) \u2014 order persisted but the SSE push failed."
+            "summary": "main's outbox dispatch (handler={{ $labels.handler }}) errored {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (outbox.events.failed). The event stays in main's outbox.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -248,6 +301,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "max by (deployment_environment, tenant, handler) (min_over_time(outbox_events_pending[10m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -284,7 +354,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "main/ has had {{ printf \"%.0f\" $values.A.Value }}+ pending outbox row(s) (handler={{ $labels.handler }}) without ever emptying for 15m \u2014 dispatch is stalled."
+            "summary": "main's outbox (handler={{ $labels.handler }}) has held {{ printf \"%.0f\" $values.A.Value }}+ pending row(s) for 15m without once emptying (outbox.events.pending).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -314,6 +385,23 @@
               }
             },
             {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
               "refId": "C",
               "datasourceUid": "__expr__",
               "model": {
@@ -343,7 +431,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "main/ let {{ printf \"%.0f\" $values.A.Value }} online order(s) expire unplaced in 10m \u2014 main couldn't finish them before their deadline (check main's logs / the placement sweeper)."
+            "summary": "main/ let {{ printf \"%.0f\" $values.A.Value }} online order(s) expire unplaced in 10m \u2014 main couldn't finish them before their deadline (check main's logs / the placement sweeper).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -373,6 +462,23 @@
               }
             },
             {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
               "refId": "C",
               "datasourceUid": "__expr__",
               "model": {
@@ -402,7 +508,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "main/'s placement sweeper voided {{ printf \"%.0f\" $values.A.Value }} online order(s) in 10m \u2014 a card was held but the order couldn't be saved; the hold was released and the customer has no order."
+            "summary": "main/'s placement sweeper voided {{ printf \"%.0f\" $values.A.Value }} online order(s) in 10m \u2014 a card was held but the order couldn't be saved; the hold was released and the customer has no order.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -425,6 +532,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "sum by (deployment_environment, tenant, type) (increase(rpc_timeouts_total{type!=\"terminal.relay\"}[10m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -461,7 +585,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "main/ RPC to the agent timed out {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (type={{ $labels.type }}) \u2014 the duplex command channel is degraded."
+            "summary": "main's commands to the Pi timed out {{ printf \"%.0f\" $values.A.Value }} time(s) in 10m (type={{ $labels.type }}, rpc.timeouts).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -484,6 +609,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "sum by (deployment_environment, tenant) (increase(sse_events_broadcast_total{event_type=\"order\", result=\"no_subscribers\"}[10m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -520,7 +662,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "main/ broadcast {{ printf \"%.0f\" $values.A.Value }} order frame(s) in 10m with NO agent subscribed \u2014 the SSE link is down; tickets are queued (outbox retry) and won't print until the agent reconnects."
+            "summary": "main had {{ printf \"%.0f\" $values.A.Value }} order frame(s) in 10m with no Pi stream connected to take them (sse.events.broadcast, no_subscribers). main's outbox sends them again when the Pi reconnects.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -543,6 +686,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "max by (deployment_environment, tenant) (max_over_time(orders_unacked{deployment_environment=\"prod\"}[5m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -579,7 +739,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "main/ has {{ printf \"%.0f\" $values.A.Value }} order(s) the agent has not acknowledged for 3+ minutes \u2014 check the Pi and the tablet now."
+            "summary": "main has {{ printf \"%.0f\" $values.A.Value }} order(s) the Pi has not acknowledged for 3+ minutes (orders.unacked). Check the Pi and the tablet now.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         }
@@ -616,6 +777,23 @@
               }
             },
             {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
               "refId": "C",
               "datasourceUid": "__expr__",
               "model": {
@@ -645,7 +823,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} counter payments failed in 10m (Counter dashboard \u2192 Payment errors). Cashiers may be retrying or taking money that isn't recorded."
+            "summary": "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} counter payments failed in 10m (terminal.payments; Counter dashboard \u2192 Payment errors).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -668,6 +847,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "max by (deployment_environment, tenant) (floor_sync_oldest_age_seconds{deployment_environment=\"prod\", class=\"money\"})",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -704,7 +900,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "Store {{ $labels.tenant }}: the oldest counter money event on the Pi is {{ printf \"%.0f\" $values.A.Value }}s old and still not in main. Check the Pi \u2194 main link and the sync refusals."
+            "summary": "Store {{ $labels.tenant }}: the oldest counter money event on the Pi is {{ printf \"%.0f\" $values.A.Value }}s old and still not in main. Check the Pi \u2194 main link and the sync refusals.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -727,6 +924,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "sum by (deployment_environment, tenant, op) (increase(card_holds_failed_total{deployment_environment=\"prod\"}[30m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -763,7 +977,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} card hold {{ $labels.op }}(s) failed in 30 min: a customer may be charged for a cancelled order, or not charged for a delivered one. Check Store \u203a Payments and Square's dashboard."
+            "summary": "Store {{ $labels.tenant }}: {{ printf \"%.0f\" $values.A.Value }} card hold {{ $labels.op }}(s) failed in 30 min (card_holds.failed). Check Store \u203a Payments and Square's dashboard.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -786,6 +1001,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "sum by (deployment_environment, tenant, type, code) (increase(money_flags_total{deployment_environment=\"prod\"}[1h]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -822,7 +1054,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "Store {{ $labels.tenant }}: main stored {{ printf \"%.0f\" $values.A.Value }} money event(s) in 1 h with a flag ({{ $labels.type }} / {{ $labels.code }}): stored, but something didn't add up. Look them up in main's logs."
+            "summary": "Store {{ $labels.tenant }}: main stored {{ printf \"%.0f\" $values.A.Value }} money event(s) in 1 h with a flag ({{ $labels.type }} / {{ $labels.code }}): stored, but something didn't add up. Look them up in main's logs.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         }
@@ -859,6 +1092,23 @@
               }
             },
             {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
               "refId": "C",
               "datasourceUid": "__expr__",
               "model": {
@@ -888,7 +1138,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "Store {{ $labels.tenant }}: the hub keeps reading the Pi's order feed but hands nothing on, so no order is called out. Restart it on iris (systemctl --user restart quicc-hub); if it stays, stop it, delete feed_cursor in ~/quicc-hub/data/hub.db and start it (quicc-ops deploy/hub/README.md)."
+            "summary": "Store {{ $labels.tenant }}: the hub reports it keeps reading the Pi's order feed but hands nothing on (hub.feed.stalled). Restart it on iris (systemctl --user restart quicc-hub); if it stays, stop it, delete feed_cursor in ~/quicc-hub/data/hub.db and start it (quicc-ops deploy/hub/README.md).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -911,6 +1162,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "min by (deployment_environment, tenant) (hub_agent_up{deployment_environment=\"prod\"})",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -947,7 +1215,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "Store {{ $labels.tenant }}: the hub's status calls to the Pi have failed for 5 minutes. The hub gets no READY events to call out and the tablets show the hub down."
+            "summary": "Store {{ $labels.tenant }}: the hub reports its status calls to the Pi failing for 5 minutes (hub.agent.up = 0).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -970,6 +1239,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "sum by (deployment_environment, tenant) (resets(agent_uptime_seconds{deployment_environment=\"prod\"}[15m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -1006,7 +1292,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "Store {{ $labels.tenant }}: the Pi's agent restarted {{ printf \"%.0f\" $values.A.Value }} times in 15 min (crash loop, watchdog kills or out of memory). journalctl -u quicc-agent -n 200 on the Pi; /var/lib/quicc-agent/crash-*.txt; deploy/pi/RECOVERY.md \"Crash loop\"."
+            "summary": "Store {{ $labels.tenant }}: the Pi's agent restarted {{ printf \"%.0f\" $values.A.Value }} times in 15 min (crash loop, watchdog kills or out of memory). journalctl -u quicc-agent -n 200 on the Pi; /var/lib/quicc-agent/crash-*.txt; deploy/pi/RECOVERY.md \"Crash loop\".",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -1029,6 +1316,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "min by (deployment_environment, tenant) (sse_connected{deployment_environment=\"prod\"})",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -1065,7 +1369,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "The Pi of {{ $labels.tenant }} has had no SSE link to main for 5m: the store runs on its offline mode."
+            "summary": "The Pi of {{ $labels.tenant }} reports no SSE stream to main for 5m (sse.connected = 0).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -1088,6 +1393,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "sum by (deployment_environment, tenant, service_name, where) (increase({__name__=~\"agent_panics_total|main_panics_total\", deployment_environment=\"prod\"}[10m]))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -1124,66 +1446,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "{{ $labels.service_name }} recovered {{ printf \"%.0f\" $values.A.Value }} panic(s) in 10 min (where={{ $labels.where }}): the work in that goroutine / handler was dropped. The stack is in the logs (Loki, level=error)."
-          },
-          "isPaused": false
-        },
-        {
-          "uid": "cloud-silence-pi",
-          "title": "a prod Pi stopped reporting",
-          "ruleGroup": "Pis, printers and hub",
-          "folderUID": "quicc-prod",
-          "orgID": 1,
-          "condition": "C",
-          "data": [
-            {
-              "refId": "A",
-              "relativeTimeRange": {
-                "from": 86400,
-                "to": 0
-              },
-              "datasourceUid": "grafanacloud-prom",
-              "model": {
-                "refId": "A",
-                "instant": true,
-                "expr": "(max by (deployment_environment, tenant) (max_over_time({__name__=~\"agent_disk_free(_bytes)?\", deployment_environment=\"prod\"}[1d])) * 0 + 1) unless (max by (deployment_environment, tenant) (max_over_time({__name__=~\"agent_disk_free(_bytes)?\", deployment_environment=\"prod\"}[15m])))",
-                "datasource": {
-                  "type": "prometheus",
-                  "uid": "grafanacloud-prom"
-                }
-              }
-            },
-            {
-              "refId": "C",
-              "datasourceUid": "__expr__",
-              "model": {
-                "refId": "C",
-                "type": "threshold",
-                "expression": "A",
-                "conditions": [
-                  {
-                    "evaluator": {
-                      "type": "gt",
-                      "params": [
-                        0
-                      ]
-                    }
-                  }
-                ]
-              }
-            }
-          ],
-          "noDataState": "OK",
-          "execErrState": "Alerting",
-          "for": "10m",
-          "labels": {
-            "team": "orders",
-            "module": "agent",
-            "severity": "critical",
-            "deployment_environment": "prod"
-          },
-          "annotations": {
-            "summary": "Store {{ $labels.tenant }}: its Pi sent no heartbeat for 15 minutes (powered off, offline, or OTLP not configured). Main's own agent-offline page covers opening hours."
+            "summary": "{{ $labels.service_name }} recovered {{ printf \"%.0f\" $values.A.Value }} panic(s) in 10 min (where={{ $labels.where }}): the work in that goroutine / handler was dropped. The stack is in the logs (Loki, level=error).",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         }
@@ -1196,7 +1460,7 @@
       "rules": [
         {
           "uid": "cloud-deadman",
-          "title": "no data from home's collector (dead-man's switch)",
+          "title": "no prod telemetry at Grafana Cloud (dead-man's switch)",
           "ruleGroup": "Silence (main, collector)",
           "folderUID": "quicc-prod",
           "orgID": 1,
@@ -1220,58 +1484,16 @@
               }
             },
             {
-              "refId": "C",
-              "datasourceUid": "__expr__",
-              "model": {
-                "refId": "C",
-                "type": "threshold",
-                "expression": "A",
-                "conditions": [
-                  {
-                    "evaluator": {
-                      "type": "gt",
-                      "params": [
-                        0
-                      ]
-                    }
-                  }
-                ]
-              }
-            }
-          ],
-          "noDataState": "OK",
-          "execErrState": "Alerting",
-          "for": "0m",
-          "labels": {
-            "team": "orders",
-            "module": "collector",
-            "severity": "critical",
-            "deployment_environment": "prod"
-          },
-          "annotations": {
-            "summary": "Nothing from prod's collector for 5m: home (or its connection to Grafana Cloud) is down and the box is not serving either."
-          },
-          "isPaused": false
-        },
-        {
-          "uid": "cloud-main-silent",
-          "title": "prod main is down (no SSE gauge)",
-          "ruleGroup": "Silence (main, collector)",
-          "folderUID": "quicc-prod",
-          "orgID": 1,
-          "condition": "C",
-          "data": [
-            {
-              "refId": "A",
+              "refId": "S",
               "relativeTimeRange": {
-                "from": 360,
+                "from": 300,
                 "to": 0
               },
               "datasourceUid": "grafanacloud-prom",
               "model": {
-                "refId": "A",
+                "refId": "S",
                 "instant": true,
-                "expr": "absent_over_time(sse_clients_active{deployment_environment=\"prod\"}[5m])",
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -1303,12 +1525,13 @@
           "for": "0m",
           "labels": {
             "team": "orders",
-            "module": "main",
-            "severity": "critical",
+            "module": "telemetry",
+            "severity": "warn",
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "No sse_clients_active from prod for 5m: main is not reporting (home's or the box's). If home is down the box should have taken over: check the box."
+            "summary": "Grafana Cloud has received no main.info from prod for 5m: no prod telemetry is arriving here, from home's collector (the NAS) or the box's. This measures the telemetry path only, the devices may be working: the box pages its own takeover, and https://main.quiccpos.com/status says who serves.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         }
@@ -1345,6 +1568,23 @@
               }
             },
             {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
               "refId": "C",
               "datasourceUid": "__expr__",
               "model": {
@@ -1374,7 +1614,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "The storefront logged more than 0 error(s) in 10m."
+            "summary": "The storefront logged more than 0 error(s) in 10m.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         },
@@ -1397,6 +1638,23 @@
                 "refId": "A",
                 "instant": true,
                 "expr": "max by (deployment_environment) (storefront_outbox_oldest_age{deployment_environment=\"prod\"})",
+                "datasource": {
+                  "type": "prometheus",
+                  "uid": "grafanacloud-prom"
+                }
+              }
+            },
+            {
+              "refId": "S",
+              "relativeTimeRange": {
+                "from": 300,
+                "to": 0
+              },
+              "datasourceUid": "grafanacloud-prom",
+              "model": {
+                "refId": "S",
+                "instant": true,
+                "expr": "(max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"home\"}[3m]) == 1) or vector(0)) + (max(last_over_time(lease_serving{deployment_environment=\"prod\", side=\"cloud\"}[3m]) == 1) * 2 or vector(0))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -1433,7 +1691,8 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "A storefront order has waited more than 120 s for main to place it."
+            "summary": "A storefront order has waited more than 120 s for main to place it.",
+            "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
         }
@@ -1452,7 +1711,7 @@
       "retry": "60",
       "expire": "3600",
       "title": "{{ with .CommonLabels.deployment_environment }}{{ toUpper . }}{{ else }}ENV?{{ end }} \u00b7 {{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE \u00b7 {{ len .Alerts.Firing }} problem(s){{ else }}Quicc \u00b7 back to normal{{ end }}",
-      "message": "{{ range .Alerts.Firing }}PROBLEM \u00b7 {{ index .Labels \"alertname\" }}\n{{ index .Annotations \"summary\" }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED \u00b7 {{ index .Labels \"alertname\" }}\n{{ end }}"
+      "message": "{{ range .Alerts.Firing }}PROBLEM \u00b7 {{ index .Labels \"alertname\" }}\n{{ index .Annotations \"summary\" }}{{ with index .Annotations \"serving\" }}\n{{ . }}{{ end }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED \u00b7 {{ index .Labels \"alertname\" }}\n{{ end }}"
     },
     "disableResolveMessage": false
   },
