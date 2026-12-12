@@ -711,95 +711,18 @@ groups:
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
 
-  # Backups of main's Postgres (quicc-ops deploy/backup, HARDENING-PLAN F-8) and
-  # runtime failures that need a person: crash loops, panics, money that main
-  # stored but flagged (L-3). The backup gauges come from the backup scripts
-  # (service_name=quicc-backup): role=source = the nightly job on the database
-  # box (04:30 store time), role=offsite = the receiver's check (06:00, grace →
-  # the NAS later). Install the backup BEFORE these rules reach Grafana, or
-  # "backup missing" pages until the first run (deploy/backup/README.md).
+  # Runtime failures that need a person: crash loops, panics, money that main
+  # stored but flagged (L-3). main's Postgres backup rules (quicc-backup-failed,
+  # -missing, -offsite-stale, -restore-drill on the quicc_backup_* gauges) were
+  # retired 2026-12-12 (DEC-442, ISS-349): the backup is the homelab job
+  # postgres (restic to the NAS), watched by the homelab's home-backup-job-stale
+  # alert and Backrest's failure hooks (homelab/runbooks/backups.md). The group
+  # keeps its name so Grafana updates it in place.
   - orgId: 1
     name: backups-and-runtime
     folder: Order pipeline
     interval: 1m
     rules:
-      - uid: quicc-backup-failed
-        title: main's backup failed
-        condition: C
-        for: 0m
-        labels: { team: orders, module: backup, severity: page }
-        annotations:
-          summary: "The last {{ $labels.role }} backup run reported a failure: role=source = the dump or the copy off the box failed (journalctl -u quicc-backup on the database box); role=offsite = the receiver's check found a problem (journalctl --user -u quicc-backup-check on grace). deploy/backup/README.md."
-        noDataState: OK
-        execErrState: Error
-        data:
-          - refId: A
-            relativeTimeRange: { from: 172800, to: 0 }
-            datasourceUid: prometheus
-            model: { refId: A, instant: true, expr: "min by (deployment_environment, role) (last_over_time({__name__=~\"quicc_backup_ok(_ratio)?\", service_name=\"quicc-backup\"}[2d]))" }
-          - refId: C
-            datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: lt, params: [1] } } ] }
-
-      # BACKUP_MISSING_AFTER = 26 h (93600 s): one missed night pages the morning after.
-      - uid: quicc-backup-missing
-        title: main's nightly backup is missing
-        condition: C
-        for: 0m
-        labels: { team: orders, module: backup, severity: page, deployment_environment: prod }
-        annotations:
-          summary: "No successful backup of prod main's Postgres for over 26 h (or never reported): the timer didn't run, the box was off, or OTLP is broken. systemctl list-timers quicc-backup.timer on the database box; deploy/backup/README.md."
-        noDataState: Alerting
-        execErrState: Error
-        data:
-          - refId: A
-            relativeTimeRange: { from: 259200, to: 0 }
-            datasourceUid: prometheus
-            model: { refId: A, instant: true, expr: "((time() - max(max_over_time({__name__=~\"quicc_backup_last_success_timestamp(_seconds)?\", role=\"source\", deployment_environment=\"prod\"}[3d]))) > bool 93600) or on() absent_over_time({__name__=~\"quicc_backup_last_success_timestamp(_seconds)?\", role=\"source\", deployment_environment=\"prod\"}[3d])" }
-          - refId: C
-            datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
-
-      - uid: quicc-backup-offsite-stale
-        title: off-box backup copies not checked
-        condition: C
-        for: 0m
-        labels: { team: orders, module: backup, severity: page, deployment_environment: prod }
-        annotations:
-          summary: "The receiver (grace) hasn't checked the off-box copies of prod's backup for over 26 h, or its newest copy is over 26 h old: the copy isn't arriving, grace is down, or its timer stopped. deploy/backup/README.md."
-        noDataState: Alerting
-        execErrState: Error
-        data:
-          - refId: A
-            relativeTimeRange: { from: 259200, to: 0 }
-            datasourceUid: prometheus
-            model: { refId: A, instant: true, expr: "((time() - max(max_over_time({__name__=~\"quicc_backup_check_timestamp(_seconds)?\", role=\"offsite\", deployment_environment=\"prod\"}[3d]))) > bool 93600) or on() ((max(last_over_time({__name__=~\"quicc_backup_newest_age_seconds\", role=\"offsite\", deployment_environment=\"prod\"}[3d])) > bool 93600)) or on() absent_over_time({__name__=~\"quicc_backup_check_timestamp(_seconds)?\", role=\"offsite\", deployment_environment=\"prod\"}[3d])" }
-          - refId: C
-            datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
-
-      # RESTORE_DRILL_MAX_AGE = 8 days: the Sunday drill (restore into a throwaway Postgres) didn't pass.
-      - uid: quicc-backup-restore-drill
-        title: backup restore drill overdue
-        condition: C
-        for: 0m
-        labels: { team: orders, module: backup, severity: warn, deployment_environment: prod }
-        annotations:
-          summary: "No passing restore drill of prod's backup in 8 days: the copies may not restore. Run ~/quicc-backup/backup-check.sh --restore on grace and read its output."
-        noDataState: OK
-        execErrState: Error
-        data:
-          - refId: A
-            relativeTimeRange: { from: 1209600, to: 0 }
-            datasourceUid: prometheus
-            model: { refId: A, instant: true, expr: "(time() - max(max_over_time({__name__=~\"quicc_backup_last_restore_test_timestamp(_seconds)?\", role=\"offsite\", deployment_environment=\"prod\"}[14d]))) > bool 691200" }
-          - refId: C
-            datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
-
-      # PI_RESTARTS_PAGE = 3 in 15 min. agent.uptime.seconds drops at every
-      # start (resets); an update is 1, a rollback 2. A crash every few
-      # seconds never exports at all: "a prod Pi stopped reporting" covers it.
       - uid: quicc-pi-crash-loop
         title: the Pi's agent keeps restarting
         condition: C
