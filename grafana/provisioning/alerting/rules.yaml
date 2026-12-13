@@ -52,6 +52,17 @@ deleteRules:
     uid: quicc-silence-pi
   - orgId: 1
     uid: quicc-hub-silent
+  # main's Postgres backup rules retired 2026-12-12 (941bc2a; DEC-442, ISS-349): the backup is the homelab job
+  # postgres (restic to the NAS), watched by home-backup-job-stale. Their blocks left this file but not Grafana: the hub
+  # kept paging "main's nightly backup is missing" / "off-box backup copies not checked" (2026-12-12 20:34, 21:36).
+  - orgId: 1
+    uid: quicc-backup-failed
+  - orgId: 1
+    uid: quicc-backup-missing
+  - orgId: 1
+    uid: quicc-backup-offsite-stale
+  - orgId: 1
+    uid: quicc-backup-restore-drill
 
 groups:
   - orgId: 1
