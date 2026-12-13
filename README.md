@@ -328,6 +328,9 @@ Home's Grafana pages through home. When home is down that is silent, so the same
      (type `pushover`; its fields are apiToken, userKey, priority, sound; the same fields as home's `contactpoints.yaml`).
   3. The rules, one group at a time: for each `i`, `jq ".ruleGroups[$i]" grafana-cloud/alert-rules.json | curl -X PUT -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' "$GRAFANA/api/v1/provisioning/folder/quicc-prod/rule-groups/<the group's title, URL-encoded>" -d @-`
      (the body is `{title, interval, rules[]}`; rerunning it updates the group in place).
+  Steps 2 and 3 are one command since 2026-12-12: `python3 grafana-cloud/apply.py [--dry-run]` (the token
+  `GRAFANA_CLOUD_API_TOKEN` and the Pushover keys from Doppler obv/prd, never printed; stack https://quiccpos.grafana.net;
+  a free stack asleep answers 'Loading': run it again in a minute).
   4. The policy: `jq '.policy' grafana-cloud/alert-rules.json | curl -X PUT ... $GRAFANA/api/v1/provisioning/policies`.
      It REPLACES the stack's whole notification policy tree: fine on a new free stack, read the existing one first
      (`GET` the same URL) if it has been used.
