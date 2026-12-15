@@ -18,17 +18,41 @@ x-traefik-defaults: &traefik-defaults
 
 services:
   otel-collector:
-    image: otel/opentelemetry-collector-contrib:0.117.0
+    # 0.120.0 (from 0.117.0, CARD-213): the first release with the `interval` processor the cloud pipelines use. The
+    # standby box's collector (deploy/standby/docker-compose.standby.yml) runs the same image.
+    image: otel/opentelemetry-collector-contrib:0.120.0
     container_name: quicc-otel-collector
     restart: unless-stopped
-    command: ["--config=/etc/otelcol/config.yaml"]
+    # Two files, merged: home's own pipelines, then the filtered cloud pipelines (otel-cloud.yaml, shared with the box).
+    command: ["--config=/etc/otelcol/config.yaml", "--config=/etc/otelcol/cloud.yaml"]
     environment:
+      # Grafana Cloud (CARD-213, README "Grafana Cloud"), from Doppler obv. Unset = the cloud copy goes to a dead local
+      # port and is dropped; home's own pipelines never wait on it. (The collector does not default an EMPTY variable,
+      # so the defaults live here.)
+      GRAFANA_CLOUD_OTLP_ENDPOINT: "${GRAFANA_CLOUD_OTLP_ENDPOINT:-http://127.0.0.1:9}"
+      GRAFANA_CLOUD_OTLP_AUTH: "${GRAFANA_CLOUD_OTLP_AUTH:-not-set}"
+      CLOUD_METRICS_INTERVAL: "${CLOUD_METRICS_INTERVAL:-60s}"
+      CLOUD_TRACE_DECISION_WAIT: "${CLOUD_TRACE_DECISION_WAIT:-10s}"
+      # Routing v2 (CARD-445, README "Routing v2"): v1 = today's cloud copy; v2 adds the SLO histograms, the newer health
+      # series and slow / baseline traces. A plain word: it is pasted into the config's filter conditions.
+      CLOUD_ROUTING: "${CLOUD_ROUTING:-v1}"
+      CLOUD_TRACE_SLOW_MS: "${CLOUD_TRACE_SLOW_MS:-2000}"
+      CLOUD_TRACE_BASELINE_PERCENT: "${CLOUD_TRACE_BASELINE_PERCENT:-1}"
+      # The dev trim (CARD-216, README "Dev telemetry trim"): dev only; prod and staging pass untouched. Defaults here
+      # because the collector does not default an EMPTY variable.
+      DEV_TELEMETRY_ENV: "${DEV_TELEMETRY_ENV:-dev}"
+      DEV_TRACE_SAMPLE_PERCENT: "${DEV_TRACE_SAMPLE_PERCENT:-2}"
+      DEV_LOG_MIN_SEVERITY: "${DEV_LOG_MIN_SEVERITY:-13}"
+      DEV_METRICS_INTERVAL: "${DEV_METRICS_INTERVAL:-60s}"
+      DEV_METRIC_DROP_VALUES: "${DEV_METRIC_DROP_VALUES:-^t-}"
+      DEV_METRIC_DROP_LABELS: "${DEV_METRIC_DROP_LABELS:-^(service[.]instance[.]id|host[.]name|host[.]id|container[.].*|k8s[.].*|process[.].*|os[.].*)}"
       # Bearer token that apps must send on every OTLP HTTP request. Injected
       # from the `obv` Doppler project by `doppler run` (see Taskfile); the same
       # token is copied into main/agent/ingest by the console's OTLP sync.
       OTLP_BEARER_TOKEN: "${OTLP_BEARER_TOKEN:-}"
     volumes:
       - ./otel-collector-config.yaml:/etc/otelcol/config.yaml:ro
+      - ./otel-cloud.yaml:/etc/otelcol/cloud.yaml:ro
     ports:
       # BIND_ADDR=127.0.0.1 (Doppler: obv) keeps these off the public net;
       # dev boxes without Traefik can still reach the Collector directly.
@@ -82,14 +106,35 @@ services:
       - "--storage.tsdb.path=/prometheus"
       - "--web.enable-remote-write-receiver"
       - "--enable-feature=exemplar-storage"
-      # Bounded: the home server's disk also holds prod Postgres.
-      - "--storage.tsdb.retention.time=30d"
+      # Bounded: the home server's disk also holds prod Postgres. 1 week (DEC-214, 2026-11-28; was 30d): Grafana Cloud
+      # keeps the filtered prod set a week too; longer history waits for Victoria on the NAS (the Infra plan, CARD-224).
+      - "--storage.tsdb.retention.time=7d"
       - "--storage.tsdb.retention.size=8GB"
     volumes:
       - ./prometheus.yaml:/etc/prometheus/prometheus.yaml:ro
       - prometheus_data:/prometheus
     ports:
       - "${BIND_ADDR:-127.0.0.1}:9090:9090"
+
+  # The efficiency roll-ups, kept 1 year (2026-11-18, README "Long-term efficiency"): hourly recording rules read the
+  # main Prometheus by remote read and are stored here only. Small: a few MB a month, capped at 2 GB anyway.
+  prometheus-longterm:
+    image: prom/prometheus:v3.0.1
+    container_name: quicc-prometheus-longterm
+    restart: unless-stopped
+    command:
+      - "--config.file=/etc/prometheus/prometheus-longterm.yaml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--storage.tsdb.retention.time=400d"
+      - "--storage.tsdb.retention.size=2GB"
+    volumes:
+      - ./prometheus-longterm/prometheus-longterm.yaml:/etc/prometheus/prometheus-longterm.yaml:ro
+      - ./prometheus-longterm:/etc/prometheus/rules:ro
+      - prometheus_longterm_data:/prometheus
+    ports:
+      - "${BIND_ADDR:-127.0.0.1}:9091:9090"
+    depends_on:
+      - prometheus
 
   grafana:
     image: grafana/grafana:11.4.0
@@ -121,6 +166,7 @@ services:
       - tempo
       - loki
       - prometheus
+      - prometheus-longterm
     networks:
       - default
       - proxy
@@ -143,4 +189,5 @@ volumes:
   tempo_data:
   loki_data:
   prometheus_data:
+  prometheus_longterm_data:
   grafana_data:

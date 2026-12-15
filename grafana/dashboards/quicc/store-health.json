@@ -1,7 +1,7 @@
 {
   "uid": "store-health",
   "title": "Store health",
-  "description": "Is this store working right now: up/down of main, Pi, link, printers, tablets, POS link and SoftTouch; live bottlenecks; today's order flow and p95 per hop; recent errors.",
+  "description": "Is this store working right now: up/down of main, Pi, link, printers, tablets and hub link (the Pi sees the hub); Pi memory; live bottlenecks; today's order flow and p95 per hop; recent errors (main, Pi, hub, online).",
   "tags": [
     "quicc",
     "quicc-core",
@@ -10,7 +10,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "graphTooltip": 1,
   "refresh": "30s",
@@ -61,6 +61,18 @@
       "type": "link",
       "title": "Store floor & devices",
       "url": "/d/store-floor",
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": false,
+      "asDropdown": false,
+      "targetBlank": false,
+      "tags": [],
+      "tooltip": ""
+    },
+    {
+      "type": "link",
+      "title": "Counter",
+      "url": "/d/counter",
       "icon": "dashboard",
       "includeVars": true,
       "keepTime": false,
@@ -629,8 +641,8 @@
     },
     {
       "type": "stat",
-      "title": "POS link",
-      "description": "Whether the store hub's status reaches the Pi (hub.link.up). DOWN: POS checks stop appearing on the tablet; check the hub box.",
+      "title": "Hub link",
+      "description": "Whether the store hub (the callout box on iris) reaches the Pi with its status (hub.link.up, as the Pi sees it). DOWN: order callouts and the store TVs stop; check the hub (tmux session hub on iris).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -711,95 +723,7 @@
       "gridPos": {
         "x": 18,
         "y": 1,
-        "w": 3,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "SoftTouch",
-      "description": "Whether the hub can query the SoftTouch Firebird server. DOWN: no POS checks or driver write-back; check the POS server.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "min by (tenant) ({__name__=~\"hub_softtouch_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"})",
-          "legendFormat": "{{tenant}}",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 1
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "1": {
-                  "text": "UP",
-                  "color": "green"
-                }
-              }
-            },
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "DOWN",
-                  "color": "red"
-                }
-              }
-            }
-          ],
-          "noValue": "no hub"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "id": 8,
-      "gridPos": {
-        "x": 21,
-        "y": 1,
-        "w": 3,
+        "w": 6,
         "h": 4
       }
     },
@@ -1198,7 +1122,7 @@
     {
       "type": "stat",
       "title": "Hub feed lag",
-      "description": "How far the hub is behind the Pi's cursor feed. Red over 2 min: driver write-back and POS updates are delayed; restart quicc-hub.",
+      "description": "How far the hub is behind the Pi's cursor feed. Red over 2 min: order callouts are late; restart quicc-hub.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1283,144 +1207,8 @@
     },
     {
       "type": "stat",
-      "title": "Received",
-      "description": "Online orders main cast and routed to these stores. Zero during open hours: orders are not arriving; check online and SQS on the Latency dashboard.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(orders_consumed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range])) or vector(0)",
-          "legendFormat": "received",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "id": 17,
-      "gridPos": {
-        "x": 0,
-        "y": 11,
-        "w": 3,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Saved",
-      "description": "Orders main wrote to its database (duplicates excluded). Lower than Received: saves are failing, see Uptime & incidents.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(orders_persisted_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", result=\"ok\"}[$__range])) or vector(0)",
-          "legendFormat": "saved",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "links": [
-        {
-          "title": "Uptime & incidents",
-          "url": "/d/reliability?${env:queryparam}&${store:queryparam}&${__url_time_range}"
-        }
-      ],
-      "id": 18,
-      "gridPos": {
-        "x": 3,
-        "y": 11,
-        "w": 3,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
       "title": "Reached the Pi",
-      "description": "Orders the Pi acknowledged. Should equal Saved; a gap means orders are stuck between main and the Pi.",
+      "description": "Orders the Pi acknowledged. A gap against what you expect means orders are stuck between main and the Pi; check Unacked and the Pi link.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1476,92 +1264,9 @@
       },
       "id": 19,
       "gridPos": {
-        "x": 6,
+        "x": 0,
         "y": 11,
-        "w": 3,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "Reach rate",
-      "description": "Reached the Pi / Saved. Red under 98 %: some orders never got to the floor; check Unacked and the Pi link.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "100 * round(sum(increase(orders_agent_acked_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range]))) / (round(sum(increase(orders_persisted_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", result=\"ok\"}[$__range]))) > 0) or vector(-1)",
-          "legendFormat": "reach",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 90
-              },
-              {
-                "color": "green",
-                "value": 98
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "-1": {
-                  "text": "no orders",
-                  "color": "text"
-                }
-              }
-            }
-          ],
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "id": 20,
-      "gridPos": {
-        "x": 9,
-        "y": 11,
-        "w": 3,
+        "w": 6,
         "h": 4
       }
     },
@@ -1625,9 +1330,9 @@
       },
       "id": 21,
       "gridPos": {
-        "x": 12,
+        "x": 6,
         "y": 11,
-        "w": 3,
+        "w": 6,
         "h": 4
       }
     },
@@ -1691,74 +1396,9 @@
       },
       "id": 22,
       "gridPos": {
-        "x": 15,
+        "x": 12,
         "y": 11,
-        "w": 3,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "POS checks pulled",
-      "description": "SoftTouch checks the hub pulled onto the Pi. Zero while the POS is busy: check the POS link and SoftTouch tiles.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(hub_checks_pulled_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", result=\"pulled\"}[$__range])) or vector(0)",
-          "legendFormat": "pulled",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "color": {
-            "mode": "fixed",
-            "fixedColor": "text"
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "value",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "id": 23,
-      "gridPos": {
-        "x": 18,
-        "y": 11,
-        "w": 3,
+        "w": 6,
         "h": 4
       }
     },
@@ -1834,9 +1474,9 @@
       ],
       "id": 24,
       "gridPos": {
-        "x": 21,
+        "x": 18,
         "y": 11,
-        "w": 3,
+        "w": 6,
         "h": 4
       }
     },
@@ -1852,85 +1492,6 @@
         "h": 1
       },
       "panels": []
-    },
-    {
-      "type": "stat",
-      "title": "Vendor → saved p95",
-      "description": "Vendor placed_at to saved in main. Mostly the vendor's own hand-over delay (normally 1–4 min) plus up to 59 s because its timestamp has no seconds; our part (online relay + SQS) is SQS wait, under a second. Red over 10 min: ask the vendor; if SQS wait is also high, it's us.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le) (increase({__name__=~\"orders_ingest_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range])))",
-          "legendFormat": "p95",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "s",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 300
-              },
-              {
-                "color": "red",
-                "value": 600
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 0,
-          "noValue": "no data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "links": [
-        {
-          "title": "Latency & bottlenecks",
-          "url": "/d/latency?${env:queryparam}&${store:queryparam}&${__url_time_range}"
-        }
-      ],
-      "id": 26,
-      "gridPos": {
-        "x": 0,
-        "y": 16,
-        "w": 4,
-        "h": 4
-      }
     },
     {
       "type": "stat",
@@ -2005,9 +1566,9 @@
       ],
       "id": 27,
       "gridPos": {
-        "x": 4,
+        "x": 0,
         "y": 16,
-        "w": 4,
+        "w": 5,
         "h": 4
       }
     },
@@ -2084,9 +1645,9 @@
       ],
       "id": 28,
       "gridPos": {
-        "x": 8,
+        "x": 5,
         "y": 16,
-        "w": 4,
+        "w": 5,
         "h": 4
       }
     },
@@ -2163,9 +1724,9 @@
       ],
       "id": 29,
       "gridPos": {
-        "x": 12,
+        "x": 10,
         "y": 16,
-        "w": 4,
+        "w": 5,
         "h": 4
       }
     },
@@ -2242,9 +1803,9 @@
       ],
       "id": 30,
       "gridPos": {
-        "x": 16,
+        "x": 15,
         "y": 16,
-        "w": 4,
+        "w": 5,
         "h": 4
       }
     },
@@ -2428,30 +1989,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(orders_consumed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "1 received",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(orders_persisted_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", result=\"ok\"}[$__interval]))",
-          "legendFormat": "2 saved",
-          "range": true,
-          "instant": false,
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
           "expr": "sum(increase(orders_agent_acked_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "3 reached the Pi",
+          "legendFormat": "1 reached the Pi",
           "range": true,
           "instant": false,
           "refId": "C"
@@ -2462,7 +2001,7 @@
             "uid": "prometheus"
           },
           "expr": "sum by (source) (increase({__name__=~\"floor_accept_seconds_count\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "4 accepted {{source}}",
+          "legendFormat": "2 accepted {{source}}",
           "range": true,
           "instant": false,
           "refId": "D"
@@ -2473,21 +2012,10 @@
             "uid": "prometheus"
           },
           "expr": "sum by (source) (increase({__name__=~\"orders_print_seconds_count\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\", result=\"ok\"}[$__interval]))",
-          "legendFormat": "5 printed {{source}}",
+          "legendFormat": "3 printed {{source}}",
           "range": true,
           "instant": false,
           "refId": "E"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(hub_checks_pulled_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", result=\"pulled\"}[$__interval]))",
-          "legendFormat": "POS pulled",
-          "range": true,
-          "instant": false,
-          "refId": "F"
         }
       ],
       "fieldConfig": {
@@ -2547,23 +2075,12 @@
     {
       "type": "timeseries",
       "title": "Machine hops p95",
-      "description": "p95 of each automated hop we run (rolling 15 min). The line that jumps is the bottleneck; open Latency & bottlenecks for p50/p99. The vendor's hand-over delay (Vendor → saved) is left out: it is minutes, not ours, and would flatten the other lines.",
+      "description": "p95 of each automated hop we run (rolling 15 min). The line that jumps is the bottleneck; open Latency & bottlenecks for p50/p99.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
       },
       "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate({__name__=~\"sqs_message_age(_seconds)?_bucket\", deployment_environment=\"$env\"}[15m])))",
-          "legendFormat": "SQS wait",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        },
         {
           "datasource": {
             "type": "prometheus",
@@ -2668,9 +2185,9 @@
       }
     },
     {
-      "id": 36,
+      "id": 38,
       "type": "row",
-      "title": "Recent errors",
+      "title": "Pi resources",
       "collapsed": false,
       "gridPos": {
         "x": 0,
@@ -2681,8 +2198,326 @@
       "panels": []
     },
     {
+      "type": "stat",
+      "title": "Pi memory %",
+      "description": "Memory of the store Pi, in %. 'agent': the agent's Go memory in use (go.memory.used, all kinds) as a share of its own cap GOMEMLIMIT = 280 MiB (go.memory.limit; the systemd unit's MemoryHigh is 300M, MemoryMax 400M, deploy/pi/agent-install.sh). Over 90 % for long: the Go GC works hard and the unit nears MemoryHigh (slow) then MemoryMax (OOM kill, restart: rule 'the Pi's agent keeps restarting'). 'Pi RAM used': the whole Pi's RAM (1 - MemAvailable / MemTotal). The agent reads MemAvailable for its heartbeat to main but does not export it yet: this line stays empty until the agent sends the gauges agent.mem.available and agent.mem.total (bytes, from /proc/meminfo).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 * sum by (tenant) (go_memory_used_bytes{deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"}) / max by (tenant) (go_memory_limit_bytes{deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"} < 1e12)",
+          "legendFormat": "{{tenant}} agent",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 * (1 - max by (tenant) ({__name__=~\"agent_mem_available(_bytes)?\", deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"}) / max by (tenant) ({__name__=~\"agent_mem_total(_bytes)?\", deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"}))",
+          "legendFormat": "{{tenant}} Pi RAM used",
+          "range": false,
+          "instant": true,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "area",
+        "justifyMode": "center",
+        "textMode": "value_and_name",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "links": [
+        {
+          "title": "Fleet & upgrades",
+          "url": "/d/fleet?${env:queryparam}&${store:queryparam}&${__url_time_range}"
+        }
+      ],
+      "id": 39,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 6,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Pi memory % over time",
+      "description": "Memory of the store Pi, in %. 'agent': the agent's Go memory in use (go.memory.used, all kinds) as a share of its own cap GOMEMLIMIT = 280 MiB (go.memory.limit; the systemd unit's MemoryHigh is 300M, MemoryMax 400M, deploy/pi/agent-install.sh). Over 90 % for long: the Go GC works hard and the unit nears MemoryHigh (slow) then MemoryMax (OOM kill, restart: rule 'the Pi's agent keeps restarting'). 'Pi RAM used': the whole Pi's RAM (1 - MemAvailable / MemTotal). The agent reads MemAvailable for its heartbeat to main but does not export it yet: this line stays empty until the agent sends the gauges agent.mem.available and agent.mem.total (bytes, from /proc/meminfo).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 * sum by (tenant) (go_memory_used_bytes{deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"}) / max by (tenant) (go_memory_limit_bytes{deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"} < 1e12)",
+          "legendFormat": "{{tenant}} agent (% of GOMEMLIMIT)",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "100 * (1 - max by (tenant) ({__name__=~\"agent_mem_available(_bytes)?\", deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"}) / max by (tenant) ({__name__=~\"agent_mem_total(_bytes)?\", deployment_environment=\"$env\", service_name=\"quicc-agent\", tenant=~\"${store:regex}|\"}))",
+          "legendFormat": "{{tenant}} Pi RAM used",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "barAlignment": 0,
+            "gradientMode": "none",
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "axisSoftMin": 0,
+            "thresholdsStyle": {
+              "mode": "dashed"
+            }
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 80
+              },
+              {
+                "color": "red",
+                "value": 90
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 40,
+      "gridPos": {
+        "x": 6,
+        "y": 30,
+        "w": 18,
+        "h": 8
+      }
+    },
+    {
+      "id": 36,
+      "type": "row",
+      "title": "Recent errors",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Error lines by service",
+      "description": "Error / fatal / panic log lines per interval, per service (quicc-main = prod main, quicc-agent = the store Pi, quicc-hub = the callout box); Pi and hub lines filtered to the selected stores. A step up tells you when; the log panel beside it tells you what.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "queryType": "range",
+          "expr": "sum by (service_name) (count_over_time({deployment_environment=\"$env\", service_name=~\"quicc-(main|agent|hub)\"} | detected_level=~\"error|fatal|panic\" | tenant=\"\" or tenant=~\"${store:regex}\" [$__auto]))",
+          "legendFormat": "{{service_name}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 80,
+            "showPoints": "never",
+            "spanNulls": false,
+            "barAlignment": 0,
+            "gradientMode": "none",
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            },
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "quicc-main"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "main"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "quicc-agent"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "Pi"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "quicc-hub"
+            },
+            "properties": [
+              {
+                "id": "displayName",
+                "value": "hub"
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": [
+            "sum"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 41,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 8,
+        "h": 10
+      }
+    },
+    {
       "type": "logs",
-      "title": "Errors (online, main, Pi, hub)",
+      "title": "Errors (main, Pi, hub)",
       "description": "Error lines for this env, Pi and hub lines filtered to the selected stores. Click a TraceID to open the trace; repeated lines explain red tiles above.",
       "datasource": {
         "type": "loki",
@@ -2696,7 +2531,7 @@
             "uid": "loki"
           },
           "queryType": "range",
-          "expr": "{deployment_environment=\"$env\", service_name=~\"quicc-(online|main|agent|hub)\"} | detected_level=~\"error|fatal|panic\" | tenant=~\"${store:regex}|\""
+          "expr": "{deployment_environment=\"$env\", service_name=~\"quicc-(main|agent|hub)\"} | detected_level=~\"error|fatal|panic\" | tenant=\"\" or tenant=~\"${store:regex}\""
         }
       ],
       "options": {
@@ -2716,10 +2551,316 @@
       ],
       "id": 37,
       "gridPos": {
-        "x": 0,
-        "y": 30,
-        "w": 24,
+        "x": 8,
+        "y": 39,
+        "w": 16,
         "h": 10
+      }
+    },
+    {
+      "id": 100,
+      "type": "row",
+      "title": "Placed → picked up (selected range)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Placed → picked up, median",
+      "description": "Placed → picked up: from the order's start (when it reached main; a scheduled order from the moment the Pi rings it) to the Pi's order.ack. The middle order. Normal is a few seconds.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range]))))",
+          "legendFormat": "Placed → picked up, median",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 101,
+      "gridPos": {
+        "x": 0,
+        "y": 50,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Placed → picked up, p95",
+      "description": "Placed → picked up: from the order's start (when it reached main; a scheduled order from the moment the Pi rings it) to the Pi's order.ack. Nineteen in twenty are faster. Red over 30 s: the store is slow to pick orders up (the alert rule fires at p95 over 30 s for 10 min).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range]))))",
+          "legendFormat": "Placed → picked up, p95",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 30
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 1,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 102,
+      "gridPos": {
+        "x": 6,
+        "y": 50,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Picked up after more than 30 s",
+      "description": "Placed → picked up: from the order's start (when it reached main; a scheduled order from the moment the Pi rings it) to the Pi's order.ack. How many orders took longer than 30 s in the selected range. Each of those raised the not-picked-up alert.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_count\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_count\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_count\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__range]))) - sum(((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\", le=\"30\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\", le=\"30\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\", le=\"30\"}[$__range])))",
+          "legendFormat": "Picked up after more than 30 s",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 103,
+      "gridPos": {
+        "x": 12,
+        "y": 50,
+        "w": 6,
+        "h": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Placed → picked up over time",
+      "description": "Median and p95 of placed → picked up over the selected range, per interval. A gap means no order was picked up in that interval.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"} offset $__interval) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))))",
+          "legendFormat": "median",
+          "range": true,
+          "instant": false,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"} offset $__interval) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))))",
+          "legendFormat": "p95",
+          "range": true,
+          "instant": false,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": false,
+            "axisSoftMin": 0
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true,
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 104,
+      "gridPos": {
+        "x": 18,
+        "y": 50,
+        "w": 6,
+        "h": 4
       }
     }
   ]

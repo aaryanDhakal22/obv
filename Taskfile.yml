@@ -20,6 +20,8 @@ tasks:
   up:
     desc: Start the LGTM stack (detached), secrets injected from Doppler (obv).
     cmds:
+      # Refuses a public Grafana with no / a default admin password or anonymous on, and no OTLP token (names only).
+      - "{{.DRUN}} sh ./check-secrets.sh"
       - "{{.DRUN}} {{.COMPOSE}} up -d"
       - echo "Grafana   http://localhost:3001"
       - echo "Tempo     http://localhost:3200"
@@ -41,11 +43,6 @@ tasks:
     desc: Tail logs for a component. Example&#58; task logs -- otel-collector
     cmds:
       - "{{.COMPOSE}} logs -f --tail=200 {{.CLI_ARGS}}"
-
-  ps:
-    desc: Show running services
-    cmds:
-      - "{{.COMPOSE}} ps"
 
   config:
     desc: Print resolved docker-compose config (with Doppler-injected secrets)
