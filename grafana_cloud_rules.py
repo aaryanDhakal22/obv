@@ -44,6 +44,9 @@ SETTINGS: dict[str, tuple[str, str]] = {
     "PI_OFFLINE_FOR": ("5m", "a Pi's sse_connected stays 0 this long = Pi offline"),
     "STOREFRONT_ERRORS_WINDOW": ("10m", "storefront_errors_total is counted over this window"),
     "STOREFRONT_ERRORS_MAX": ("0", "more than this many storefront errors in the window = page"),
+    "STOREFRONT_ERRORS_IGNORE_ROUTES": ("/api/ph/.*", "storefront routes whose errors never page (a regex on the route label): "
+                                        "the PostHog relay answers 503 every night PostHog's hours timer stops it (ISS-382); "
+                                        "no customer sees it and orders never touch it. Empty = every route pages"),
     "STOREFRONT_OUTBOX_AGE_S": ("120", "the storefront's oldest waiting order older than this = page"),
     "STOREFRONT_OUTBOX_FOR": ("2m", "...and still so after this long"),
     "EVAL_INTERVAL_S": ("60", "every rule group is evaluated this often"),
@@ -57,6 +60,13 @@ SETTINGS: dict[str, tuple[str, str]] = {
 # the group has none. Home's contact point (grafana/provisioning/alerting/contactpoints.yaml) starts with the same text;
 # tests/test_alert_env.py holds both to it.
 ENV_PREFIX = '{{ with .CommonLabels.deployment_environment }}{{ toUpper . }}{{ else }}ENV?{{ end }} · '
+
+# The rest of the title names the problem (the owner, 2026-12-15: "1 problem(s)" said nothing): the policy groups by
+# alertname, so a group is one rule: "PROD · OUTSIDE · storefront errors", "... · storefront errors ×2" (two routes),
+# "PROD · OUTSIDE · back to normal · storefront errors".
+TITLE = ('OUTSIDE · {{ if gt (len .Alerts.Firing) 0 }}{{ .CommonLabels.alertname }}'
+         '{{ if gt (len .Alerts.Firing) 1 }} ×{{ len .Alerts.Firing }}{{ end }}'
+         '{{ else }}back to normal · {{ .CommonLabels.alertname }}{{ end }}')
 
 # Rules of home's rules.yaml that are carried over (uid -> cloud group). Each must read only allowlisted series.
 CARRIED = {
@@ -216,6 +226,7 @@ def _new(uid: str, title: str, group: str, expr: str, op: str, value: float, for
 def cloud_only_rules(st: dict[str, str]) -> list[dict]:
     d = st["DEADMAN_WINDOW"]
     sw = st["STOREFRONT_ERRORS_WINDOW"]
+    ign = f', route!~"{st["STOREFRONT_ERRORS_IGNORE_ROUTES"]}"' if st["STOREFRONT_ERRORS_IGNORE_ROUTES"] else ""
     return [
         # CARD-480 (round trust-1): ONE telemetry-silence rule here. It measures only that prod's main.info stopped
         # arriving: home's collector (the NAS) sends the cloud set while home serves, the box's while the box serves,
@@ -232,10 +243,16 @@ def cloud_only_rules(st: dict[str, str]) -> list[dict]:
              st["PI_OFFLINE_FOR"], "OK", "agent", "page",
              f"The Pi of {{{{ $labels.tenant }}}} reports no SSE stream to main for {st['PI_OFFLINE_FOR']} (sse.connected = 0).",
              st, 600),
+        # ISS-382: one alert per route and kind, so the page says WHICH page of the storefront failed and how often
+        # (it said only "more than 0 errors"); the PostHog relay's routes are left out (STOREFRONT_ERRORS_IGNORE_ROUTES).
         _new("storefront-errors", "storefront errors", "storefront",
-             f'sum by (deployment_environment) (increase(storefront_errors_total{{deployment_environment="prod"}}[{sw}]))',
+             f'sum by (deployment_environment, route, kind) (increase(storefront_errors_total{{deployment_environment="prod"{ign}}}[{sw}]))',
              "gt", float(st["STOREFRONT_ERRORS_MAX"]), "0m", "OK", "storefront", "page",
-             f"The storefront logged more than {st['STOREFRONT_ERRORS_MAX']} error(s) in {sw}.", st, _seconds(sw)),
+             f"The storefront answered {{{{ printf \"%.0f\" $values.A.Value }}}} server error(s) on {{{{ $labels.route }}}} "
+             f"({{{{ $labels.kind }}}}) in the last {sw}: a customer's request there failed. "
+             f"To see which: home Grafana http://nas.home.arpa:3000 > Explore > logs, host prod, container Traefik "
+             f"(each request with its status) or quicc-storefront, that route.",
+             st, _seconds(sw)),
         _new("storefront-outbox-stuck", "storefront orders waiting too long", "storefront",
              'max by (deployment_environment) (storefront_outbox_oldest_age{deployment_environment="prod"})',
              "gt", float(st["STOREFRONT_OUTBOX_AGE_S"]), st["STOREFRONT_OUTBOX_FOR"], "OK", "storefront", "page",
@@ -288,7 +305,7 @@ def build(st: dict[str, str] | None = None) -> dict:
             groups.append({"title": title, "folderUid": st["FOLDER_UID"], "interval": int(st["EVAL_INTERVAL_S"]), "rules": rs})
     settings_pushover = {"apiToken": "${PUSHOVER_APP_TOKEN}", "userKey": "${PUSHOVER_USER_KEY}", "sound": "siren",
                          "priority": "1", "okPriority": "0", "retry": "60", "expire": "3600",
-                         "title": ENV_PREFIX + '{{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE · {{ len .Alerts.Firing }} problem(s){{ else }}Quicc · back to normal{{ end }}',
+                         "title": ENV_PREFIX + TITLE,
                          "message": '{{ range .Alerts.Firing }}PROBLEM · {{ index .Labels "alertname" }}\n{{ index .Annotations "summary" }}{{ with index .Annotations "serving" }}\n{{ . }}{{ end }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED · {{ index .Labels "alertname" }}\n{{ end }}'}
     if st["PUSHOVER_DEVICE"]:
         settings_pushover["device"] = st["PUSHOVER_DEVICE"]

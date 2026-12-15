@@ -8,6 +8,7 @@
     "PI_OFFLINE_FOR": "5m",
     "STOREFRONT_ERRORS_WINDOW": "10m",
     "STOREFRONT_ERRORS_MAX": "0",
+    "STOREFRONT_ERRORS_IGNORE_ROUTES": "/api/ph/.*",
     "STOREFRONT_OUTBOX_AGE_S": "120",
     "STOREFRONT_OUTBOX_FOR": "2m",
     "EVAL_INTERVAL_S": "60",
@@ -1560,7 +1561,7 @@
               "model": {
                 "refId": "A",
                 "instant": true,
-                "expr": "sum by (deployment_environment) (increase(storefront_errors_total{deployment_environment=\"prod\"}[10m]))",
+                "expr": "sum by (deployment_environment, route, kind) (increase(storefront_errors_total{deployment_environment=\"prod\", route!~\"/api/ph/.*\"}[10m]))",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -1614,7 +1615,7 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "The storefront logged more than 0 error(s) in 10m.",
+            "summary": "The storefront answered {{ printf \"%.0f\" $values.A.Value }} server error(s) on {{ $labels.route }} ({{ $labels.kind }}) in the last 10m: a customer's request there failed. To see which: home Grafana http://nas.home.arpa:3000 > Explore > logs, host prod, container Traefik (each request with its status) or quicc-storefront, that route.",
             "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
@@ -1710,7 +1711,7 @@
       "okPriority": "0",
       "retry": "60",
       "expire": "3600",
-      "title": "{{ with .CommonLabels.deployment_environment }}{{ toUpper . }}{{ else }}ENV?{{ end }} \u00b7 {{ if gt (len .Alerts.Firing) 0 }}Quicc OUTSIDE \u00b7 {{ len .Alerts.Firing }} problem(s){{ else }}Quicc \u00b7 back to normal{{ end }}",
+      "title": "{{ with .CommonLabels.deployment_environment }}{{ toUpper . }}{{ else }}ENV?{{ end }} \u00b7 OUTSIDE \u00b7 {{ if gt (len .Alerts.Firing) 0 }}{{ .CommonLabels.alertname }}{{ if gt (len .Alerts.Firing) 1 }} \u00d7{{ len .Alerts.Firing }}{{ end }}{{ else }}back to normal \u00b7 {{ .CommonLabels.alertname }}{{ end }}",
       "message": "{{ range .Alerts.Firing }}PROBLEM \u00b7 {{ index .Labels \"alertname\" }}\n{{ index .Annotations \"summary\" }}{{ with index .Annotations \"serving\" }}\n{{ . }}{{ end }}\n{{ end }}{{ range .Alerts.Resolved }}FIXED \u00b7 {{ index .Labels \"alertname\" }}\n{{ end }}"
     },
     "disableResolveMessage": false

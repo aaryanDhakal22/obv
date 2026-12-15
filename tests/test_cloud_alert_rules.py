@@ -127,3 +127,16 @@ def test_the_generator_refuses_an_absent_rule_with_no_data_alerting(monkeypatch)
     monkeypatch.setattr(g, "cloud_only_rules", bad)
     with pytest.raises(SystemExit, match="noDataState"):
         g.build(DEFAULTS)
+
+
+def test_the_storefront_page_names_the_route_and_skips_the_posthog_relay():
+    """ISS-382: the page said only "more than 0 error(s)" and fired every night PostHog's hours timer stopped it."""
+    d = json.loads(g.OUT.read_text())
+    r = next(r for grp in d["ruleGroups"] for r in grp["rules"] if r["uid"] == "cloud-storefront-errors")
+    expr = r["data"][0]["model"]["expr"]
+    assert "by (deployment_environment, route, kind)" in expr and 'route!~"/api/ph/.*"' in expr
+    assert "$labels.route" in r["annotations"]["summary"] and "$values.A" in r["annotations"]["summary"]
+    off = g.build(g.settings({}, {"STOREFRONT_ERRORS_IGNORE_ROUTES": ""}))
+    r2 = next(r for grp in off["ruleGroups"] for r in grp["rules"] if r["uid"] == "cloud-storefront-errors")
+    assert "route!~" not in r2["data"][0]["model"]["expr"]
+    assert "alertname" in d["contactPoint"]["settings"]["title"] and "problem(s)" not in d["contactPoint"]["settings"]["title"]
