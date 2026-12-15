@@ -1,0 +1,4981 @@
+{
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "editable": true,
+  "graphTooltip": 1,
+  "liveNow": false,
+  "timepicker": {},
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      }
+    ]
+  },
+  "uid": "callcenter",
+  "title": "Call center",
+  "version": 1,
+  "description": "The call center's web app: how long its calls take and where the time goes (their internet vs main + the store), card steps and failures before the store, the live stream, and which versions the browsers run.",
+  "tags": [
+    "quicc",
+    "quicc-core",
+    "callcenter",
+    "latency"
+  ],
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "links": [
+    {
+      "type": "link",
+      "title": "Store health",
+      "url": "/d/store-health",
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": false,
+      "asDropdown": false,
+      "targetBlank": false,
+      "tags": [],
+      "tooltip": ""
+    },
+    {
+      "type": "link",
+      "title": "Uptime & incidents",
+      "url": "/d/reliability",
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": false,
+      "asDropdown": false,
+      "targetBlank": false,
+      "tags": [],
+      "tooltip": ""
+    },
+    {
+      "type": "link",
+      "title": "Fleet & upgrades",
+      "url": "/d/fleet",
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": false,
+      "asDropdown": false,
+      "targetBlank": false,
+      "tags": [],
+      "tooltip": ""
+    },
+    {
+      "type": "link",
+      "title": "Store floor & devices",
+      "url": "/d/store-floor",
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": false,
+      "asDropdown": false,
+      "targetBlank": false,
+      "tags": [],
+      "tooltip": ""
+    },
+    {
+      "type": "link",
+      "title": "Counter",
+      "url": "/d/counter",
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": false,
+      "asDropdown": false,
+      "targetBlank": false,
+      "tags": [],
+      "tooltip": ""
+    },
+    {
+      "type": "dashboards",
+      "title": "Debug",
+      "tags": [
+        "quicc-debug"
+      ],
+      "asDropdown": true,
+      "includeVars": false,
+      "keepTime": true,
+      "icon": "external link",
+      "targetBlank": false,
+      "tooltip": ""
+    },
+    {
+      "title": "Efficiency over time (1 year, per version)",
+      "type": "link",
+      "url": "/d/efficiency",
+      "icon": "dashboard",
+      "targetBlank": false,
+      "tooltip": "Keys, chords, searches, undo, right-click, items by how found, time per step and order, per agent and app version, kept 1 year"
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "env",
+        "label": "Environment",
+        "type": "custom",
+        "query": "prod,staging,dev",
+        "current": {
+          "selected": true,
+          "text": "prod",
+          "value": "prod"
+        },
+        "options": [
+          {
+            "selected": true,
+            "text": "prod",
+            "value": "prod"
+          },
+          {
+            "selected": false,
+            "text": "staging",
+            "value": "staging"
+          },
+          {
+            "selected": false,
+            "text": "dev",
+            "value": "dev"
+          }
+        ],
+        "hide": 0,
+        "multi": false,
+        "includeAll": false,
+        "skipUrlSync": false
+      },
+      {
+        "name": "staff",
+        "label": "Agent",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "prometheus"
+        },
+        "definition": "label_values(callcenter_ui_events_total{deployment_environment=\"$env\"}, staff)",
+        "query": {
+          "query": "label_values(callcenter_ui_events_total{deployment_environment=\"$env\"}, staff)",
+          "refId": "staff"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "allValue": ".*",
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "options": [],
+        "hide": 0,
+        "sort": 1,
+        "skipUrlSync": false
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Right now",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Browsers open",
+      "description": "Call-center browsers that sent their numbers in the last 5 minutes (a browser reports once a minute while open).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(callcenter_browsers{deployment_environment=\"$env\"})",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 2,
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "On an old version",
+      "description": "Browsers still running a build older than the server (opened before the last deploy). They reload by themselves at the first quiet moment; the top bar shows New version · Reload until then.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(callcenter_browsers{deployment_environment=\"$env\", stale=\"yes\"}) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 3,
+      "gridPos": {
+        "x": 3,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Round trip p95",
+      "description": "A browser's whole wait for an answer (click to answer), every call but the live stream, over the selected range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"}[$__range]) unless callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"} offset $__range) or increase(callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"}[$__range]))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1500
+              },
+              {
+                "color": "red",
+                "value": 4000
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 4,
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Their internet p95",
+      "description": "The part of the round trip that is the call center's own internet (round trip minus main + the store). High here and low on the next tile = the problem is on their side.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__range]) unless callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset $__range) or increase(callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__range]))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 800
+              },
+              {
+                "color": "red",
+                "value": 2000
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 5,
+      "gridPos": {
+        "x": 9,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "main + store p95",
+      "description": "Our server's call to main and the store's Pi behind it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__range]) unless callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset $__range) or increase(callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__range]))))",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1000
+              },
+              {
+                "color": "red",
+                "value": 3000
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 6,
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Card fails before the store",
+      "description": "Card attempts that never reached the store's charge (the card field didn't load, details typed wrong, Square's field didn't answer), over the range. Each one is also in the store's journal (card.field_failed / card.tokenize_failed).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=~\"sdk_load|attach|tokenize\", outcome!=\"ok\"}[$__range]) unless callcenter_card_attempts_total{deployment_environment=\"$env\", stage=~\"sdk_load|attach|tokenize\", outcome!=\"ok\"} offset $__range) or increase(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=~\"sdk_load|attach|tokenize\", outcome!=\"ok\"}[$__range]))) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 5
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 7,
+      "gridPos": {
+        "x": 15,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cards charged",
+      "description": "Charges through the store that Square approved, over the range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"charge\", outcome=\"ok\"}[$__range]) unless callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"charge\", outcome=\"ok\"} offset $__range) or increase(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"charge\", outcome=\"ok\"}[$__range]))) or vector(0)",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 8,
+      "gridPos": {
+        "x": 18,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "main",
+      "description": "1 = our server reached main's /api/v1/version on its last probe (every minute). The tile's name is main's version.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (main_version) (callcenter_main_up{deployment_environment=\"$env\"})",
+          "legendFormat": "main {{main_version}}",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "decimals": 0,
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "x": 21,
+        "y": 1,
+        "w": 3,
+        "h": 4
+      }
+    },
+    {
+      "id": 10,
+      "type": "row",
+      "title": "Latency",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 5,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Where the time goes (p95)",
+      "description": "p95 per minute window: the browser's whole round trip, its internet's share, and main + the store. When the round trip climbs, the line that climbs with it is the culprit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"}[5m]) unless callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"} offset 5m) or increase(callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"}[5m]))))",
+          "legendFormat": "round trip",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"}[5m]) unless callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset 5m) or increase(callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"}[5m]))))",
+          "legendFormat": "their internet",
+          "range": true,
+          "refId": "B"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"}[5m]) unless callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset 5m) or increase(callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"}[5m]))))",
+          "legendFormat": "main + store",
+          "range": true,
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 11,
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Their internet per browser (p95)",
+      "description": "The internet share per call-center computer (the name given at the store login). One computer high = that computer's connection.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, device) (((max_over_time(callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"}[5m]) unless callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset 5m) or increase(callcenter_client_network_duration_milliseconds_bucket{deployment_environment=\"$env\"}[5m]))))",
+          "legendFormat": "{{device}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 12,
+      "gridPos": {
+        "x": 12,
+        "y": 6,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Slowest calls (p95 per route, browser side)",
+      "description": "The browser's round trip per call. pi/... calls go through main to the store's Pi.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(8, histogram_quantile(0.95, sum by (le, route) (((max_over_time(callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"}[10m]) unless callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"} offset 10m) or increase(callcenter_client_request_duration_milliseconds_bucket{deployment_environment=\"$env\", route!~\".* events\"}[10m])))))",
+          "legendFormat": "{{route}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 13,
+      "gridPos": {
+        "x": 0,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "main + store per route (p95, server side)",
+      "description": "Our server's wait for main per call; the store's Pi answers the pi/... ones.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(8, histogram_quantile(0.95, sum by (le, route) (((max_over_time(callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"}[10m]) unless callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset 10m) or increase(callcenter_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"}[10m])))))",
+          "legendFormat": "{{route}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 14,
+      "gridPos": {
+        "x": 12,
+        "y": 14,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Calls per minute by outcome",
+      "description": "Every browser call: ok, 4xx (refused: closed, declined, wrong PIN), 5xx (main or the store didn't answer), network (no answer at all: the computer's internet).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (outcome) (rate(callcenter_client_request_duration_milliseconds_count{deployment_environment=\"$env\", route!~\".* events\"}[5m])) * 60",
+          "legendFormat": "{{outcome}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 15,
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Live stream drops",
+      "description": "The browsers' live stream (new orders, the store's state): drops per browser, and minutes it was down. A drop reconnects by itself; many = an unsteady connection.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (device) (((max_over_time(callcenter_client_sse_events_total{deployment_environment=\"$env\", kind=\"error\"}[5m]) unless callcenter_client_sse_events_total{deployment_environment=\"$env\", kind=\"error\"} offset 5m) or increase(callcenter_client_sse_events_total{deployment_environment=\"$env\", kind=\"error\"}[5m])))",
+          "legendFormat": "drops · {{device}}",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (device) (((max_over_time(callcenter_client_sse_downtime_milliseconds_total{deployment_environment=\"$env\"}[5m]) unless callcenter_client_sse_downtime_milliseconds_total{deployment_environment=\"$env\"} offset 5m) or increase(callcenter_client_sse_downtime_milliseconds_total{deployment_environment=\"$env\"}[5m]))) / 60000",
+          "legendFormat": "minutes down · {{device}}",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 16,
+      "gridPos": {
+        "x": 12,
+        "y": 22,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 17,
+      "type": "row",
+      "title": "Cards",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 30,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Card attempts by stage and result",
+      "description": "Over the range. stage: sdk_load (Square's script), attach (the card field), tokenize (Square checks the typed card), charge (through the store). outcome: ok, invalid (typed wrong), error (Square's field / servers), declined (the bank), no_answer (the store didn't answer). code = Square's own (INVALID_CARD_NUMBER, CARD_DECLINED, TokenizationError, …).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (stage, outcome, code, device) (((max_over_time(callcenter_card_attempts_total{deployment_environment=\"$env\"}[$__range]) unless callcenter_card_attempts_total{deployment_environment=\"$env\"} offset $__range) or increase(callcenter_card_attempts_total{deployment_environment=\"$env\"}[$__range]))) > 0)",
+          "format": "table",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "count"
+            }
+          }
+        }
+      ],
+      "id": 18,
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Card steps (p95)",
+      "description": "How long each card step takes: loading Square's field, attaching it, Square checking the card, the charge through the store.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, stage) (((max_over_time(callcenter_card_stage_duration_milliseconds_bucket{deployment_environment=\"$env\"}[15m]) unless callcenter_card_stage_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset 15m) or increase(callcenter_card_stage_duration_milliseconds_bucket{deployment_environment=\"$env\"}[15m]))))",
+          "legendFormat": "{{stage}}",
+          "range": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 19,
+      "gridPos": {
+        "x": 12,
+        "y": 31,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "id": 20,
+      "type": "row",
+      "title": "Versions and the page",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 39,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "table",
+      "title": "Browsers by version",
+      "description": "What the open browsers run (last 5 minutes). stale = yes: opened before the last deploy.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (client_version, stale) (callcenter_browsers{deployment_environment=\"$env\"})",
+          "format": "table",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "browsers"
+            }
+          }
+        }
+      ],
+      "id": 21,
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 8,
+        "h": 7
+      }
+    },
+    {
+      "type": "table",
+      "title": "Server and main",
+      "description": "The call-center server's version and build, and main's version from its probe.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "max by (version, build) (callcenter_build_info{deployment_environment=\"$env\"}) or max by (main_version) (callcenter_main_up{deployment_environment=\"$env\"})",
+          "format": "table",
+          "range": false,
+          "instant": true,
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {}
+          }
+        }
+      ],
+      "id": 22,
+      "gridPos": {
+        "x": 8,
+        "y": 40,
+        "w": 8,
+        "h": 7
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Page load and errors",
+      "description": "Page load p95 (first byte and fully loaded) and page errors per hour in the browsers.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, phase) (((max_over_time(callcenter_client_page_load_duration_milliseconds_bucket{deployment_environment=\"$env\"}[1h]) unless callcenter_client_page_load_duration_milliseconds_bucket{deployment_environment=\"$env\"} offset 1h) or increase(callcenter_client_page_load_duration_milliseconds_bucket{deployment_environment=\"$env\"}[1h]))))",
+          "legendFormat": "load p95 · {{phase}}",
+          "range": true,
+          "refId": "A"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (kind) (((max_over_time(callcenter_client_errors_total{deployment_environment=\"$env\"}[1h]) unless callcenter_client_errors_total{deployment_environment=\"$env\"} offset 1h) or increase(callcenter_client_errors_total{deployment_environment=\"$env\"}[1h])))",
+          "legendFormat": "errors/h · {{kind}}",
+          "range": true,
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 23,
+      "gridPos": {
+        "x": 16,
+        "y": 40,
+        "w": 8,
+        "h": 7
+      }
+    },
+    {
+      "type": "row",
+      "title": "The agents (C6: is each change helping or hurting?)",
+      "collapsed": false,
+      "id": 101,
+      "gridPos": {
+        "x": 0,
+        "y": 47,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Orders taken",
+      "description": "Orders the agents finished over the range (sent, sent from Cash Out, changes sent), the selected agents.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 102,
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Time per order (median)",
+      "description": "From the first touch on the tab (the first digit of the phone, a screen pop, an edit) to Send / Cash Out done.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (le) (((max_over_time(callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]))))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 90000
+              },
+              {
+                "color": "red",
+                "value": 180000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 103,
+      "gridPos": {
+        "x": 4,
+        "y": 48,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Keys per order",
+      "description": "Every key the agents pressed on finished orders (characters counted, never kept), per order.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"}[$__range]))) / sum(((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 104,
+      "gridPos": {
+        "x": 8,
+        "y": 48,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Clicks per order",
+      "description": "Left clicks on finished orders, per order. Type to order and the F-keys should push this down.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"clicks\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"clicks\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"clicks\"}[$__range]))) / sum(((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 1,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 105,
+      "gridPos": {
+        "x": 12,
+        "y": 48,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Searches that found it",
+      "description": "Searches ended by a pick, out of all searches (the rest were abandoned: Esc, the box left, emptied).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_search_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=\"pick\"}[$__range]) unless callcenter_ui_search_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=\"pick\"} offset $__range) or increase(callcenter_ui_search_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=\"pick\"}[$__range]))) / sum(((max_over_time(callcenter_ui_search_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]) unless callcenter_ui_search_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\"} offset $__range) or increase(callcenter_ui_search_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.6
+              },
+              {
+                "color": "green",
+                "value": 0.8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 106,
+      "gridPos": {
+        "x": 16,
+        "y": 48,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Undo per order",
+      "description": "Ctrl+Z / Ctrl+Shift+Z on finished orders, per order: many = something on the screen trips the agents.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"undos\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"undos\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"undos\"}[$__range]))) / sum(((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 2,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 107,
+      "gridPos": {
+        "x": 20,
+        "y": 48,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "table",
+      "title": "Per agent",
+      "description": "Each agent over the range: finished orders, the median time per order, and what each order took (keys, clicks, search picks, F-keys, right-clicks, undo). Compare an agent with themselves before and after a change (the version table below).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (staff, le) (((max_over_time(callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]))))",
+          "legendFormat": "",
+          "refId": "B",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"}[$__range]))) / sum by (staff) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "C",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"clicks\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"clicks\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"clicks\"}[$__range]))) / sum by (staff) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "D",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"search_picks\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"search_picks\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"search_picks\"}[$__range]))) / sum by (staff) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "E",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"fkeys\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"fkeys\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"fkeys\"}[$__range]))) / sum by (staff) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "F",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"right_clicks\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"right_clicks\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"right_clicks\"}[$__range]))) / sum by (staff) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "G",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"undos\"}[$__range]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"undos\"} offset $__range) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"undos\"}[$__range]))) / sum by (staff) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset $__range) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "H",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "median order"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "ms"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "keys / order"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "clicks / order"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "search picks / order"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "F-keys / order"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "right-clicks / order"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "undo / order"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "none"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value #A": "orders",
+              "Value #B": "median order",
+              "Value #C": "keys / order",
+              "Value #D": "clicks / order",
+              "Value #E": "search picks / order",
+              "Value #F": "F-keys / order",
+              "Value #G": "right-clicks / order",
+              "Value #H": "undo / order"
+            }
+          }
+        }
+      ],
+      "id": 108,
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 24,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Time per order by version (median, 1 h)",
+      "description": "The proof (the owner: 'fruitful and not hurtful'): the same agents' median order time per app version. A new version whose line sits higher is hurting.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (version, le) (((max_over_time(callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[1h]) unless callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset 1h) or increase(callcenter_ui_order_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[1h]))))",
+          "legendFormat": "{{version}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 109,
+      "gridPos": {
+        "x": 0,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Inputs per order by version (1 h)",
+      "description": "Keys and clicks per finished order, per app version.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (version, input) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"}[1h]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"} offset 1h) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"}[1h]))) / ignoring(input) group_left sum by (version) (((max_over_time(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[1h]) unless callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"} offset 1h) or increase(callcenter_ui_order_duration_milliseconds_count{deployment_environment=\"$env\", staff=~\"$staff\", outcome=~\"sent|cash_out|changes_sent\"}[1h])))",
+          "legendFormat": "{{version}} {{input}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 110,
+      "gridPos": {
+        "x": 12,
+        "y": 60,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Time on each step (median, 1 h)",
+      "description": "phone (typing the number), account (picking the address / Start), customer_form (a new caller), menu (ringing the items), cash_out (the card).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (step, le) (((max_over_time(callcenter_ui_step_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"}[1h]) unless callcenter_ui_step_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"} offset 1h) or increase(callcenter_ui_step_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"}[1h]))))",
+          "legendFormat": "{{step}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 111,
+      "gridPos": {
+        "x": 0,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "An item, add to done (median, 1 h)",
+      "description": "How long one item takes from its add to its choices done, by how it was found: menu (clicked), search (typed), alias (a store shortcut). Type to order should beat the menu.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (via, le) (((max_over_time(callcenter_ui_item_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"}[1h]) unless callcenter_ui_item_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"} offset 1h) or increase(callcenter_ui_item_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"}[1h]))))",
+          "legendFormat": "{{via}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 112,
+      "gridPos": {
+        "x": 12,
+        "y": 68,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Searches: time to the pick (median, 1 h)",
+      "description": "First key to the pick, by what was picked (choice, size, item, alias, customer, order); abandon = Esc / left / emptied.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.5, sum by (outcome, kind, le) (((max_over_time(callcenter_ui_search_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"}[1h]) unless callcenter_ui_search_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"} offset 1h) or increase(callcenter_ui_search_duration_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\"}[1h]))))",
+          "legendFormat": "{{outcome}} {{kind}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 113,
+      "gridPos": {
+        "x": 0,
+        "y": 76,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Keys and chords used",
+      "description": "Every named key (F-keys, Esc, Enter, arrows, Ctrl+Z…) by what it did over the range, the selected agents. action none = it did nothing there; refused = it said why.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (name, detail) (((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"key\"}[$__range]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"key\"} offset $__range) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"key\"}[$__range]))) > 0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "name": "key",
+              "detail": "what it did",
+              "Value": "count"
+            }
+          }
+        }
+      ],
+      "id": 114,
+      "gridPos": {
+        "x": 12,
+        "y": 76,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Clicks by target",
+      "description": "Left and right clicks by what was clicked (bar-send, mb-item, line-row…). The keys that still take the most clicks are the next to get a shortcut.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(30, sum by (name, detail) (((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"click\"}[$__range]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"click\"} offset $__range) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"click\"}[$__range]))) > 0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "name": "target",
+              "detail": "button",
+              "Value": "count"
+            }
+          }
+        }
+      ],
+      "id": 115,
+      "gridPos": {
+        "x": 0,
+        "y": 84,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Right-click menus, undo and screen pops",
+      "description": "context: rows right-clicked and the key picked; undo: what Ctrl+Z brought back; nav: tab switches by F-key or click, screen pops (found / not, the choice).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (kind, name, detail) (((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=~\"context|undo|nav\"}[$__range]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=~\"context|undo|nav\"} offset $__range) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=~\"context|undo|nav\"}[$__range]))) > 0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "count"
+            }
+          }
+        }
+      ],
+      "id": 116,
+      "gridPos": {
+        "x": 12,
+        "y": 84,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Every agent event (Loki, scope quicc.ui, kept 1 day)",
+      "description": "One line per event with all its details (ui_* fields, staff, device, client_version, net_*). The detailed stream (detail=\"full\") is kept 1 day; older ranges: the 7-day digest below. Never a customer's details: the browser sends none.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail!=\"digest\"} | staff=~\"$staff\"",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false
+      },
+      "id": 117,
+      "gridPos": {
+        "x": 0,
+        "y": 92,
+        "w": 24,
+        "h": 10
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Network & clock · clocks off now",
+      "description": "Agents whose computer clock was over 2 minutes off our server's at their last sample (the last 15 minutes). Fix: Windows › Time & language › Set time automatically + Set time zone automatically (Manila).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "count(abs(callcenter_clock_offset_milliseconds{deployment_environment=\"$env\", staff=~\"$staff\"}) > 120000) or vector(0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 201,
+      "gridPos": {
+        "x": 0,
+        "y": 102,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Round trip to us (p95)",
+      "description": "Each sample's median of 5 round trips to our server (/healthz) from the agents' computers, p95 over the range. Over 1.5 s = bad.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=\"us\"}[$__range]) unless callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=\"us\"} offset $__range) or increase(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=\"us\"}[$__range]))))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 800
+              },
+              {
+                "color": "red",
+                "value": 1500
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 202,
+      "gridPos": {
+        "x": 4,
+        "y": 102,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Square from their computers (p95)",
+      "description": "Square's script (square_js) and card server (pci-connect /payments/hydrate, never card data) from the agents' browsers, p95 over the range. Over 3 s = bad.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=~\"square_js|pci\"}[$__range]) unless callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=~\"square_js|pci\"} offset $__range) or increase(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=~\"square_js|pci\"}[$__range]))))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1500
+              },
+              {
+                "color": "red",
+                "value": 3000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 203,
+      "gridPos": {
+        "x": 8,
+        "y": 102,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Failed round trips",
+      "description": "Round trips from the agents' computers that got no answer (to us, Square's script, Square's card server) over the range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_net_failures_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]) unless callcenter_net_failures_total{deployment_environment=\"$env\", staff=~\"$staff\"} offset $__range) or increase(callcenter_net_failures_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]))) or vector(0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 10
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 204,
+      "gridPos": {
+        "x": 12,
+        "y": 102,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Connection checks run",
+      "description": "\"Check my connection\" presses (the ? sheet, the card dialog after a refusal) over the range.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_net_checks_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]) unless callcenter_net_checks_total{deployment_environment=\"$env\", staff=~\"$staff\"} offset $__range) or increase(callcenter_net_checks_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]))) or vector(0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 205,
+      "gridPos": {
+        "x": 16,
+        "y": 102,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Cards tried on a bad network",
+      "description": "Card attempts whose network sample just before was bad (a failure, over 1.5 s to us, over 3 s to Square), of all card attempts with a sample.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_card_net_total{deployment_environment=\"$env\", net=\"bad\"}[$__range]) unless callcenter_card_net_total{deployment_environment=\"$env\", net=\"bad\"} offset $__range) or increase(callcenter_card_net_total{deployment_environment=\"$env\", net=\"bad\"}[$__range]))) / sum(((max_over_time(callcenter_card_net_total{deployment_environment=\"$env\", net!=\"none\"}[$__range]) unless callcenter_card_net_total{deployment_environment=\"$env\", net!=\"none\"} offset $__range) or increase(callcenter_card_net_total{deployment_environment=\"$env\", net!=\"none\"}[$__range])))",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "0",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 0.1
+              },
+              {
+                "color": "red",
+                "value": 0.3
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "auto"
+      },
+      "id": 206,
+      "gridPos": {
+        "x": 20,
+        "y": 102,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Clock offset per agent",
+      "description": "The agent's computer clock minus our server's (round-trip corrected, + = ahead), at each sample (every 5 minutes, around each card). Outside ±2 min the agent sees a red banner with the fix; Square's card box can refuse cards.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "callcenter_clock_offset_milliseconds{deployment_environment=\"$env\", staff=~\"$staff\"}",
+          "legendFormat": "{{staff}} · {{isp}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            },
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "noValue": "no data",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "transparent",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 120000
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 207,
+      "gridPos": {
+        "x": 0,
+        "y": 106,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Round trip to us per agent and provider (p95, 15 m)",
+      "description": "Each sample's median round trip to our server (/healthz), per agent and internet provider (PLDT, Globe, Converge…, from the offline ASN table). One agent high = that computer; one provider high = that provider.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, staff, isp) (((max_over_time(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=\"us\"}[15m]) unless callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=\"us\"} offset 15m) or increase(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=\"us\"}[15m]))))",
+          "legendFormat": "{{staff}} · {{isp}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 208,
+      "gridPos": {
+        "x": 12,
+        "y": 106,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Round trip to Square per provider (p95, 15 m)",
+      "description": "Square's script (square_js) and card server (pci) from the agents' browsers, per provider. High here while our server is fine = the route to Square (the provider or Square).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "histogram_quantile(0.95, sum by (le, isp, target) (((max_over_time(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=~\"square_js|pci\"}[15m]) unless callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=~\"square_js|pci\"} offset 15m) or increase(callcenter_net_rtt_milliseconds_bucket{deployment_environment=\"$env\", staff=~\"$staff\", target=~\"square_js|pci\"}[15m]))))",
+          "legendFormat": "{{isp}} · {{target}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ms",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 209,
+      "gridPos": {
+        "x": 0,
+        "y": 114,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Failed round trips per agent and provider (15 m)",
+      "description": "No answer in time, per target (us, square_js, pci), agent and provider. Early-morning clusters on one provider = the provider.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff, isp, target) (((max_over_time(callcenter_net_failures_total{deployment_environment=\"$env\", staff=~\"$staff\"}[15m]) unless callcenter_net_failures_total{deployment_environment=\"$env\", staff=~\"$staff\"} offset 15m) or increase(callcenter_net_failures_total{deployment_environment=\"$env\", staff=~\"$staff\"}[15m])))",
+          "legendFormat": "{{staff}} · {{isp}} · {{target}}",
+          "refId": "A",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 2,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 210,
+      "gridPos": {
+        "x": 12,
+        "y": 114,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Card outcome vs the network at that moment",
+      "description": "Every card attempt by its outcome (ok, refused, declined, invalid, error, unreachable…) beside the clock (ok / off over 2 min / none) and the network (good / bad / none) sampled just before it, per provider. Refusals with a good network and a good clock = Square or the bank refused the card.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (outcome, net, clock, isp) (((max_over_time(callcenter_card_net_total{deployment_environment=\"$env\"}[$__range]) unless callcenter_card_net_total{deployment_environment=\"$env\"} offset $__range) or increase(callcenter_card_net_total{deployment_environment=\"$env\"}[$__range]))) > 0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "none yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "attempts"
+            }
+          }
+        }
+      ],
+      "id": 211,
+      "gridPos": {
+        "x": 0,
+        "y": 122,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Connection checks run",
+      "description": "\"Check my connection\" by agent, provider, verdict (ok, clock, tz, offline, us_loss, square_loss, square_down, us_slow, square_slow) and where it was pressed (button, card_dialog). Each is also a connection.check row in the store's journal.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (staff, isp, verdict, via) (((max_over_time(callcenter_net_checks_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]) unless callcenter_net_checks_total{deployment_environment=\"$env\", staff=~\"$staff\"} offset $__range) or increase(callcenter_net_checks_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]))) > 0)",
+          "legendFormat": "",
+          "refId": "A",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "none yet"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Value",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "Value": "checks"
+            }
+          }
+        }
+      ],
+      "id": 212,
+      "gridPos": {
+        "x": 12,
+        "y": 122,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "logs",
+      "title": "The 7-day digest (Loki, detail=\"digest\")",
+      "description": "What is kept for a week: every card attempt (card.attempt with the clock and network beside it), connection check (net.check), order summary (order.*), error (error.page), bad clock / net samples (+ the first good one per agent per hour) and one rollup.hour per agent (keys, clicks, searches, orders, undos, median times). The address only as its /24 (net_ip_prefix); the provider as net_isp / net_asn.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | staff=~\"$staff\"",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false
+      },
+      "id": 213,
+      "gridPos": {
+        "x": 0,
+        "y": 130,
+        "w": 24,
+        "h": 10
+      }
+    },
+    {
+      "type": "logs",
+      "title": "Clock, network and card events (Loki, the 1-day detail)",
+      "description": "Every clock / net sample, check and card attempt in full (with net_ip, the agent's address, kept 1 day only). ui_bad / ui_reason = the server's verdict (offset, tz, failed, slow_us, slow_square).",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "{service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"full\"} | ui_kind=~\"clock|net|card\" | staff=~\"$staff\"",
+          "refId": "A"
+        }
+      ],
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending",
+        "enableLogDetails": true,
+        "dedupStrategy": "none",
+        "prettifyLogMessage": false
+      },
+      "id": 214,
+      "gridPos": {
+        "x": 0,
+        "y": 140,
+        "w": 24,
+        "h": 10
+      }
+    },
+    {
+      "type": "row",
+      "title": "Items, quantity, search and keys (call center 2026-11-21 events)",
+      "collapsed": false,
+      "id": 301,
+      "gridPos": {
+        "x": 0,
+        "y": 150,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "stat",
+      "title": "Items added",
+      "description": "Items put on an order over the range, every agent (the metric has no agent label: use the 'Every agent event' log for one agent). Event item.added, metric callcenter_ui_item_added_total.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[$__range]) unless callcenter_ui_item_added_total{deployment_environment=\"$env\"} offset $__range) or increase(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[$__range]))) or vector(0)",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 302,
+      "gridPos": {
+        "x": 0,
+        "y": 151,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Double adds",
+      "description": "Items added twice within 600 ms (same item and size): a double tap or double click. A few are normal, a steady stream means the add button feels unresponsive or a button is hit twice by habit.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"}[$__range]) unless callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"} offset $__range) or increase(callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"}[$__range]))) or vector(0)",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 50
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 303,
+      "gridPos": {
+        "x": 4,
+        "y": 151,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Double-add share",
+      "description": "Double adds as a share of all items added over the range. Starting guess: under 2 % normal, over 5 % worth a look (marked as a guess).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"}[$__range]) unless callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"} offset $__range) or increase(callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"}[$__range]))) / sum(((max_over_time(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[$__range]) unless callcenter_ui_item_added_total{deployment_environment=\"$env\"} offset $__range) or increase(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[$__range])))",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 1,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.02
+              },
+              {
+                "color": "red",
+                "value": 0.05
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 304,
+      "gridPos": {
+        "x": 8,
+        "y": 151,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Quantity pad uses",
+      "description": "Times an agent set a line's quantity from the Quantity number pad (item.qty, via pad) over the range, the selected agents. The call center has no quantity prefix to type.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=\"qty_pad\"}[$__range]) unless callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=\"qty_pad\"} offset $__range) or increase(callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=\"qty_pad\"}[$__range]))) or vector(0)",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 305,
+      "gridPos": {
+        "x": 12,
+        "y": 151,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Search pick rate",
+      "description": "Picks / (picks + abandons) of every search over the range, the selected agents. Abandon = Esc, clicked away or cleared with no pick. Starting guess: over 80 % good, under 60 % poor.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[$__range]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"} offset $__range) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[$__range]))) / (sum(((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[$__range]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"} offset $__range) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[$__range]))) + sum(((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"}[$__range]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"} offset $__range) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"}[$__range]))))",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 0.6
+              },
+              {
+                "color": "green",
+                "value": 0.8
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 306,
+      "gridPos": {
+        "x": 16,
+        "y": 151,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "stat",
+      "title": "Clock wrong samples",
+      "description": "Clock samples where the agent's computer was more than CC_CLOCK_SKEW_SECONDS (default 120 s = 2 min) off our server's, over the range, the selected agents. Each one shows the agent the red clock banner. 0 is normal.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_clock_bad_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]) unless callcenter_clock_bad_total{deployment_environment=\"$env\", staff=~\"$staff\"} offset $__range) or increase(callcenter_clock_bad_total{deployment_environment=\"$env\", staff=~\"$staff\"}[$__range]))) or vector(0)",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "noValue": "no data",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "background",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "textMode": "auto",
+        "wideLayout": true,
+        "showPercentChange": false,
+        "orientation": "auto",
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      },
+      "id": 307,
+      "gridPos": {
+        "x": 20,
+        "y": 151,
+        "w": 4,
+        "h": 4
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Items added per hour, by how found",
+      "description": "Items put on an order per hour: menu (clicked), search (typed) or alias (a store shortcut). Type to order should grow search and alias against menu. All agents (no agent label on this metric).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (via) (((max_over_time(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[1h]) unless callcenter_ui_item_added_total{deployment_environment=\"$env\"} offset 1h) or increase(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{via}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 308,
+      "gridPos": {
+        "x": 0,
+        "y": 155,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Double adds per hour, by app version",
+      "description": "Items added twice within 600 ms, per hour and app version: did a release make them fewer or more?",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (version) (((max_over_time(callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"}[1h]) unless callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"} offset 1h) or increase(callcenter_ui_item_added_total{deployment_environment=\"$env\", double=\"yes\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{version}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 309,
+      "gridPos": {
+        "x": 12,
+        "y": 155,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Top items added (menu / search / alias)",
+      "description": "The 30 items added most over the range (the menu's own name), split by how they were found. Helps the store put the busiest items first on the menu tab and give them an alias.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "topk(30, sum by (item, via) (((max_over_time(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[$__range]) unless callcenter_ui_item_added_total{deployment_environment=\"$env\"} offset $__range) or increase(callcenter_ui_item_added_total{deployment_environment=\"$env\"}[$__range]))) > 0)",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "item": "item",
+              "via": "found by",
+              "Value": "times added"
+            }
+          }
+        }
+      ],
+      "id": 310,
+      "gridPos": {
+        "x": 0,
+        "y": 163,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Quantity pad use per hour, per agent",
+      "description": "Times each agent used the Quantity number pad, per hour (item.qty).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=\"qty_pad\"}[1h]) unless callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=\"qty_pad\"} offset 1h) or increase(callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=\"qty_pad\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{staff}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 311,
+      "gridPos": {
+        "x": 12,
+        "y": 163,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Searches: picked vs given up per hour",
+      "description": "Searches per hour that ended in a pick against ones abandoned (Esc, blur, cleared), the selected agents.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[1h]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"} offset 1h) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "picked",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum(((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"}[1h]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"} offset 1h) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"}[1h])))",
+          "refId": "B",
+          "legendFormat": "abandoned",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 312,
+      "gridPos": {
+        "x": 0,
+        "y": 171,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Search pick rate per agent (1 h)",
+      "description": "Picks / (picks + abandons) per agent per hour. A low line = that agent's searches often find nothing: look at what they typed in the Every agent event log (menu text only with a pick).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[1h]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"} offset 1h) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[1h]))) / (sum by (staff) (((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[1h]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"} offset 1h) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"pick\"}[1h]))) + sum by (staff) (((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"}[1h]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"} offset 1h) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=\"abandon\"}[1h]))))",
+          "refId": "A",
+          "legendFormat": "{{staff}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 313,
+      "gridPos": {
+        "x": 12,
+        "y": 171,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Search picks and abandons by what was searched",
+      "description": "Over the range: what a search was for (choice, size, item, alias, customer, order) and how it ended. Menu searches abandoned often = the typed words match nothing (add an alias).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sort_desc(sum by (name, detail) (((max_over_time(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=~\"pick|abandon\"}[$__range]) unless callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=~\"pick|abandon\"} offset $__range) or increase(callcenter_ui_events_total{deployment_environment=\"$env\", staff=~\"$staff\", kind=\"search\", name=~\"pick|abandon\"}[$__range]))) > 0)",
+          "refId": "A",
+          "legendFormat": "",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "name": "ended as",
+              "detail": "search kind",
+              "Value": "count"
+            }
+          }
+        }
+      ],
+      "id": 314,
+      "gridPos": {
+        "x": 0,
+        "y": 179,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Keyboard vs mouse per hour",
+      "description": "Keys typed and mouse clicks spent on finished orders per hour (left clicks) the agents spent on finished orders.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (input) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"}[1h]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"} offset 1h) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{input}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 315,
+      "gridPos": {
+        "x": 12,
+        "y": 179,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Keyboard share per agent (1 h)",
+      "description": "Keys / (keys + clicks) on finished orders, per agent per hour. Higher = more keyboard (faster for the agents who learned the keys).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"}[1h]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"} offset 1h) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=\"keys\"}[1h]))) / sum by (staff) (((max_over_time(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"}[1h]) unless callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"} offset 1h) or increase(callcenter_ui_order_inputs_total{deployment_environment=\"$env\", staff=~\"$staff\", input=~\"keys|clicks\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{staff}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 316,
+      "gridPos": {
+        "x": 0,
+        "y": 187,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Double clicks per hour",
+      "description": "Double clicks (click.double) per hour split into double adds (an add that was a double) and all other double clicks, the selected agents. Double clicks on a button that does one thing hint the button feels slow.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (action) (((max_over_time(callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=~\"double_click|double_add\"}[1h]) unless callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=~\"double_click|double_add\"} offset 1h) or increase(callcenter_ui_actions_total{deployment_environment=\"$env\", staff=~\"$staff\", action=~\"double_click|double_add\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{action}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 317,
+      "gridPos": {
+        "x": 12,
+        "y": 187,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "row",
+      "title": "Card outcomes and refusals (call center)",
+      "collapsed": false,
+      "id": 318,
+      "gridPos": {
+        "x": 0,
+        "y": 195,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "type": "timeseries",
+      "title": "Card outcomes per hour",
+      "description": "Each card try per hour by result: ok (charged), refused (Square refused the entry, TokenizationError/UNKNOWN), invalid (typed wrong), declined (the bank at the charge), other. Counted at tokenize (not ok) and charge, so one good card counts once. All agents (this metric has no agent label; per agent: the panels beside it).",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (outcome) (((max_over_time(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"charge\"}[1h]) unless callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"charge\"} offset 1h) or increase(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"charge\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{outcome}}",
+          "range": true
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (outcome) (((max_over_time(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"tokenize\", outcome!=\"ok\"}[1h]) unless callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"tokenize\", outcome!=\"ok\"} offset 1h) or increase(callcenter_card_attempts_total{deployment_environment=\"$env\", stage=\"tokenize\", outcome!=\"ok\"}[1h])))",
+          "refId": "B",
+          "legendFormat": "{{outcome}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 319,
+      "gridPos": {
+        "x": 0,
+        "y": 196,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Card refusal rate per hour",
+      "description": "Refused / all tries per hour (7-day digest, Loki): tries = every card attempt event. The refusals from the Philippines (2026-11-22 report) ran about 43 %. Starting guess: over 15 % worth a ticket to Square.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum(count_over_time({service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | ui_kind=\"card\" | ui_name=\"attempt\" | staff=~\"$staff\" | ui_outcome=\"refused\" [1h])) / sum(count_over_time({service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | ui_kind=\"card\" | ui_name=\"attempt\" | staff=~\"$staff\" [1h]))",
+          "refId": "A",
+          "legendFormat": "refusal rate"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "none",
+              "group": "A"
+            }
+          },
+          "noValue": "no data",
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 320,
+      "gridPos": {
+        "x": 12,
+        "y": 196,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Refusal rate by agent",
+      "description": "Per agent over the range: tries, refused and the refusal rate (card.attempt events, 7-day digest). A refusal sticks to the card, so a high rate may be the cards, not the agent.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (staff) (count_over_time({service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | ui_kind=\"card\" | ui_name=\"attempt\" | staff=~\"$staff\" | ui_outcome=\"refused\" [$__range])) / sum by (staff) (count_over_time({service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | ui_kind=\"card\" | ui_name=\"attempt\" | staff=~\"$staff\" [$__range]))",
+          "refId": "A",
+          "queryType": "instant",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "staff": "agent",
+              "Value": "refusal rate"
+            }
+          }
+        }
+      ],
+      "id": 321,
+      "gridPos": {
+        "x": 0,
+        "y": 204,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "table",
+      "title": "Refusal rate by attempt number",
+      "description": "Refused / tries by how many times the dialog had tried (ui_attempt 1, 2, 3...). 2026-11-22: 34 % on try 1, 81 % on try 2, 100 % on 3 and 4: a retry of a refused card almost never works.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (ui_attempt) (count_over_time({service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | ui_kind=\"card\" | ui_name=\"attempt\" | staff=~\"$staff\" | ui_outcome=\"refused\" [$__range])) / sum by (ui_attempt) (count_over_time({service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | ui_kind=\"card\" | ui_name=\"attempt\" | staff=~\"$staff\" [$__range]))",
+          "refId": "A",
+          "queryType": "instant",
+          "legendFormat": ""
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "footer": {
+          "show": false,
+          "reducer": [
+            "sum"
+          ],
+          "fields": ""
+        }
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "ui_attempt": "try number",
+              "Value": "refusal rate"
+            }
+          }
+        }
+      ],
+      "id": 322,
+      "gridPos": {
+        "x": 12,
+        "y": 204,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Refused tries per hour, per agent",
+      "description": "Refused card tries per hour per agent (7-day digest, Loki), stacked: who is hitting refusals.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "loki",
+            "uid": "loki"
+          },
+          "expr": "sum by (staff) (count_over_time({service_name=\"quicc-callcenter\", deployment_environment=\"$env\", detail=\"digest\"} | ui_kind=\"card\" | ui_name=\"attempt\" | staff=~\"$staff\" | ui_outcome=\"refused\" [1h]))",
+          "refId": "A",
+          "legendFormat": "{{staff}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 323,
+      "gridPos": {
+        "x": 0,
+        "y": 212,
+        "w": 12,
+        "h": 8
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Clock wrong samples per hour, per agent",
+      "description": "Clock samples over the allowed skew (CC_CLOCK_SKEW_SECONDS, default 120 s), per hour per agent. A wrong clock can make Square refuse a card.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "sum by (staff) (((max_over_time(callcenter_clock_bad_total{deployment_environment=\"$env\", staff=~\"$staff\"}[1h]) unless callcenter_clock_bad_total{deployment_environment=\"$env\", staff=~\"$staff\"} offset 1h) or increase(callcenter_clock_bad_total{deployment_environment=\"$env\", staff=~\"$staff\"}[1h])))",
+          "refId": "A",
+          "legendFormat": "{{staff}}",
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "custom": {
+            "drawStyle": "bars",
+            "lineWidth": 1,
+            "fillOpacity": 60,
+            "showPoints": "never",
+            "spanNulls": true,
+            "stacking": {
+              "mode": "normal",
+              "group": "A"
+            }
+          },
+          "noValue": "no data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "sum",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 324,
+      "gridPos": {
+        "x": 12,
+        "y": 212,
+        "w": 12,
+        "h": 8
+      }
+    }
+  ]
+}

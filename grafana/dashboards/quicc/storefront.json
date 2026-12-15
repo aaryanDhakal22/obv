@@ -1,0 +1,800 @@
+{
+ "uid": "storefront",
+ "title": "Storefront",
+ "description": "The storefront server: requests, calls to main, errors, the order outbox (job 7.5).",
+ "tags": [
+  "quicc",
+  "storefront"
+ ],
+ "timezone": "America/New_York",
+ "time": {
+  "from": "now-6h",
+  "to": "now"
+ },
+ "refresh": "1m",
+ "schemaVersion": 39,
+ "version": 1,
+ "editable": true,
+ "graphTooltip": 1,
+ "templating": {
+  "list": [
+   {
+    "name": "env",
+    "label": "Environment",
+    "type": "custom",
+    "query": "staging,prod,dev",
+    "current": {
+     "selected": true,
+     "text": "staging",
+     "value": "staging"
+    },
+    "options": [
+     {
+      "selected": true,
+      "text": "staging",
+      "value": "staging"
+     },
+     {
+      "selected": false,
+      "text": "prod",
+      "value": "prod"
+     },
+     {
+      "selected": false,
+      "text": "dev",
+      "value": "dev"
+     }
+    ],
+    "hide": 0,
+    "multi": false,
+    "includeAll": false
+   }
+  ]
+ },
+ "annotations": {
+  "list": []
+ },
+ "links": [],
+ "panels": [
+  {
+   "id": 1,
+   "type": "text",
+   "title": "How to read this page",
+   "gridPos": {
+    "x": 0,
+    "y": 0,
+    "w": 24,
+    "h": 4
+   },
+   "options": {
+    "mode": "markdown",
+    "content": "The storefront server's own numbers (service `quicc-storefront`, no SDK: `weborder/src/lib/server/otel/`). Normal: request p95 under about 1 s, upstream (main) p95 under about 500 ms, errors flat, **outbox waiting = 0**. Orders waiting in the outbox mean main did not answer; the oldest age says for how long. Traces: Tempo, service `quicc-storefront`, linked to main's spans through `traceparent`."
+   }
+  },
+  {
+   "id": 2,
+   "type": "timeseries",
+   "title": "Requests per second, by status",
+   "description": "Every page and API call the storefront answers (health checks and assets are not counted).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (status_class) (rate(storefront_request_duration_milliseconds_count{deployment_environment=\"$env\"}[$__rate_interval]))",
+     "legendFormat": "{{status_class}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 3,
+   "type": "timeseries",
+   "title": "Request duration p50 / p95 / p99",
+   "description": "Time to answer a customer's request, in the storefront.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 4,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.5, sum by (le) (rate(storefront_request_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__rate_interval])))",
+     "legendFormat": "p50",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "B",
+     "expr": "histogram_quantile(0.95, sum by (le) (rate(storefront_request_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__rate_interval])))",
+     "legendFormat": "p95",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    },
+    {
+     "refId": "C",
+     "expr": "histogram_quantile(0.99, sum by (le) (rate(storefront_request_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__rate_interval])))",
+     "legendFormat": "p99",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 4,
+   "type": "timeseries",
+   "title": "Request p95 by route",
+   "description": "Which page is slow.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (le, route) (rate(storefront_request_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__rate_interval])))",
+     "legendFormat": "{{route}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "type": "timeseries",
+   "title": "Errors per minute",
+   "description": "5xx answers, uncaught exceptions, and failed calls to main (network or 5xx).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 12,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (kind) (increase(storefront_errors_total{deployment_environment=\"$env\"}[1m]))",
+     "legendFormat": "{{kind}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "type": "timeseries",
+   "title": "Calls to main: p95 by route",
+   "description": "How long main takes to answer the storefront (until its headers arrive).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "ms",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "histogram_quantile(0.95, sum by (le, route) (rate(storefront_upstream_duration_milliseconds_bucket{deployment_environment=\"$env\"}[$__rate_interval])))",
+     "legendFormat": "{{route}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "type": "timeseries",
+   "title": "Calls to main by outcome",
+   "description": "ok / 4xx / 5xx / network (main unreachable).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 20,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "reqps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum by (outcome) (rate(storefront_upstream_duration_milliseconds_count{deployment_environment=\"$env\"}[$__rate_interval]))",
+     "legendFormat": "{{outcome}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "type": "timeseries",
+   "title": "Outbox: orders waiting",
+   "description": "Orders the storefront took but main has not answered yet, per store. Should be 0.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 28,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (host) (storefront_outbox_waiting{deployment_environment=\"$env\"})",
+     "legendFormat": "{{host}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 9,
+   "type": "timeseries",
+   "title": "Outbox: oldest order waiting",
+   "description": "Seconds the oldest waiting order has been waiting.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 12,
+    "y": 28,
+    "w": 12,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "max by (host) (storefront_outbox_oldest_age_seconds{deployment_environment=\"$env\"})",
+     "legendFormat": "{{host}}",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "type": "timeseries",
+   "title": "Telemetry dropped",
+   "description": "Spans dropped because the buffer was full (the collector is slow or down).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 36,
+    "w": 24,
+    "h": 5
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom"
+    },
+    "tooltip": {
+     "mode": "multi"
+    }
+   },
+   "targets": [
+    {
+     "refId": "A",
+     "expr": "sum(increase(storefront_telemetry_dropped_total{deployment_environment=\"$env\"}[5m]))",
+     "legendFormat": "dropped",
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     }
+    }
+   ]
+  },
+  {
+   "type": "stat",
+   "title": "Placed → picked up, median",
+   "description": "Placed → picked up: from the order's start (when it reached main; a scheduled order from the moment the Pi rings it) to the Pi's order.ack. The middle order. Normal is a few seconds.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.5, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__range]))))",
+     "legendFormat": "Placed → picked up, median",
+     "range": false,
+     "instant": true,
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 10
+       },
+       {
+        "color": "red",
+        "value": 30
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 1,
+     "noValue": "no data"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "wideLayout": true,
+    "showPercentChange": false,
+    "orientation": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 111,
+   "gridPos": {
+    "x": 0,
+    "y": 41,
+    "w": 8,
+    "h": 4
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Placed → picked up, p95",
+   "description": "Placed → picked up: from the order's start (when it reached main; a scheduled order from the moment the Pi rings it) to the Pi's order.ack. Nineteen in twenty are faster. Red over 30 s: the store is slow to pick orders up (the alert rule fires at p95 over 30 s for 10 min).",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__range]))))",
+     "legendFormat": "Placed → picked up, p95",
+     "range": false,
+     "instant": true,
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "yellow",
+        "value": 10
+       },
+       {
+        "color": "red",
+        "value": 30
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 1,
+     "noValue": "no data"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "wideLayout": true,
+    "showPercentChange": false,
+    "orientation": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 112,
+   "gridPos": {
+    "x": 8,
+    "y": 41,
+    "w": 8,
+    "h": 4
+   }
+  },
+  {
+   "type": "stat",
+   "title": "Picked up after more than 30 s",
+   "description": "Placed → picked up: from the order's start (when it reached main; a scheduled order from the moment the Pi rings it) to the Pi's order.ack. How many orders took longer than 30 s in the selected range. Each of those raised the not-picked-up alert.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "sum(((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_count\", deployment_environment=\"$env\", channel=\"web\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_count\", deployment_environment=\"$env\", channel=\"web\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_count\", deployment_environment=\"$env\", channel=\"web\"}[$__range]))) - sum(((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\", le=\"30\"}[$__range]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\", le=\"30\"} offset $__range) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\", le=\"30\"}[$__range])))",
+     "legendFormat": "Picked up after more than 30 s",
+     "range": false,
+     "instant": true,
+     "refId": "A"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "short",
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "red",
+        "value": 1
+       }
+      ]
+     },
+     "color": {
+      "mode": "thresholds"
+     },
+     "decimals": 0,
+     "noValue": "no data"
+    },
+    "overrides": []
+   },
+   "options": {
+    "colorMode": "background",
+    "graphMode": "none",
+    "justifyMode": "center",
+    "textMode": "auto",
+    "wideLayout": true,
+    "showPercentChange": false,
+    "orientation": "auto",
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    }
+   },
+   "id": 113,
+   "gridPos": {
+    "x": 16,
+    "y": 41,
+    "w": 8,
+    "h": 4
+   }
+  },
+  {
+   "type": "timeseries",
+   "title": "Website orders: placed → picked up",
+   "description": "The time from a website order reaching main to the store's Pi picking it up (order.ack). Median and p95; a rising p95 is a slow or offline store. A website order is told after 5 min and cancelled after 10 min of not being picked up.",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "targets": [
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.5, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__interval]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"} offset $__interval) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__interval]))))",
+     "legendFormat": "median",
+     "range": true,
+     "instant": false,
+     "refId": "A"
+    },
+    {
+     "datasource": {
+      "type": "prometheus",
+      "uid": "prometheus"
+     },
+     "expr": "histogram_quantile(0.95, sum by (le) (((max_over_time({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__interval]) unless {__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"} offset $__interval) or increase({__name__=~\"orders_pickup_latency(_seconds)?_bucket\", deployment_environment=\"$env\", channel=\"web\"}[$__interval]))))",
+     "legendFormat": "p95",
+     "range": true,
+     "instant": false,
+     "refId": "B"
+    }
+   ],
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "custom": {
+      "drawStyle": "line",
+      "lineWidth": 2,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "spanNulls": false,
+      "axisSoftMin": 0
+     },
+     "color": {
+      "mode": "palette-classic"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true,
+     "calcs": []
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "id": 114,
+   "gridPos": {
+    "x": 0,
+    "y": 45,
+    "w": 24,
+    "h": 8
+   }
+  }
+ ]
+}

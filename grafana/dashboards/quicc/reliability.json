@@ -70,6 +70,18 @@
       "tooltip": ""
     },
     {
+      "type": "link",
+      "title": "Counter",
+      "url": "/d/counter",
+      "icon": "dashboard",
+      "includeVars": true,
+      "keepTime": false,
+      "asDropdown": false,
+      "targetBlank": false,
+      "tags": [],
+      "tooltip": ""
+    },
+    {
       "type": "dashboards",
       "title": "Debug",
       "tags": [
@@ -548,7 +560,7 @@
     },
     {
       "type": "stat",
-      "title": "POS link",
+      "title": "Hub link",
       "description": "Worst store's share of reported time the hub's status reached the Pi. Low: the hub box or its network is unstable.",
       "datasource": {
         "type": "prometheus",
@@ -561,7 +573,7 @@
             "uid": "prometheus"
           },
           "expr": "min(avg_over_time((min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[$__range:1m]))",
-          "legendFormat": "POS link",
+          "legendFormat": "Hub link",
           "range": false,
           "instant": true,
           "refId": "A"
@@ -614,79 +626,6 @@
       "id": 7,
       "gridPos": {
         "x": 15,
-        "y": 1,
-        "w": 3,
-        "h": 4
-      }
-    },
-    {
-      "type": "stat",
-      "title": "SoftTouch",
-      "description": "Worst store's share of reported time the hub could query SoftTouch. Low: the POS server or its LAN is unstable.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "min(avg_over_time((min by (tenant) ({__name__=~\"hub_softtouch_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[$__range:1m]))",
-          "legendFormat": "SoftTouch",
-          "range": false,
-          "instant": true,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percentunit",
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "red",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 0.99
-              },
-              {
-                "color": "green",
-                "value": 0.999
-              }
-            ]
-          },
-          "color": {
-            "mode": "thresholds"
-          },
-          "decimals": 2,
-          "noValue": "no data"
-        },
-        "overrides": []
-      },
-      "options": {
-        "colorMode": "background",
-        "graphMode": "none",
-        "justifyMode": "center",
-        "textMode": "auto",
-        "wideLayout": true,
-        "showPercentChange": false,
-        "orientation": "auto",
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        }
-      },
-      "id": 8,
-      "gridPos": {
-        "x": 18,
         "y": 1,
         "w": 3,
         "h": 4
@@ -758,9 +697,9 @@
       },
       "id": 9,
       "gridPos": {
-        "x": 21,
+        "x": 18,
         "y": 1,
-        "w": 3,
+        "w": 6,
         "h": 4
       }
     },
@@ -791,7 +730,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(label_replace(clamp_max(count_over_time((max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[1d:1m]) / (floor((time() - min_over_time(timestamp(max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[1d:1m])) / 60) + 1), 1), \"tenant\", \"(all stores)\", \"\", \"\"), \"component\", \"main\", \"\", \"\") or label_replace(clamp_max(count_over_time((max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m]) / (floor((time() - min_over_time(timestamp(max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m])) / 60) + 1), 1), \"component\", \"Pi reporting\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"sse_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) or (max by (tenant) (sse_clients_active{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", service_name=\"quicc-main\"}) > bool 0)))[1d:1m]), \"component\", \"Pi to main link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) (printer_status{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m]), \"component\", \"Printers (all up)\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"floor_tablets_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) > bool 0))[1d:1m]), \"component\", \"Tablets (any connected)\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m]), \"component\", \"POS link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_softtouch_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m]), \"component\", \"SoftTouch\", \"\", \"\")",
+          "expr": "label_replace(label_replace(clamp_max(count_over_time((max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[1d:1m]) / (floor((time() - min_over_time(timestamp(max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[1d:1m])) / 60) + 1), 1), \"tenant\", \"(all stores)\", \"\", \"\"), \"component\", \"main\", \"\", \"\") or label_replace(clamp_max(count_over_time((max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m]) / (floor((time() - min_over_time(timestamp(max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m])) / 60) + 1), 1), \"component\", \"Pi reporting\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"sse_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) or (max by (tenant) (sse_clients_active{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", service_name=\"quicc-main\"}) > bool 0)))[1d:1m]), \"component\", \"Pi to main link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) (printer_status{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m]), \"component\", \"Printers (all up)\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"floor_tablets_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) > bool 0))[1d:1m]), \"component\", \"Tablets (any connected)\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[1d:1m]), \"component\", \"POS link\", \"\", \"\")",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -803,7 +742,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(label_replace(clamp_max(count_over_time((max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[7d:5m]) / (floor((time() - min_over_time(timestamp(max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[7d:5m])) / 300) + 1), 1), \"tenant\", \"(all stores)\", \"\", \"\"), \"component\", \"main\", \"\", \"\") or label_replace(clamp_max(count_over_time((max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m]) / (floor((time() - min_over_time(timestamp(max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m])) / 300) + 1), 1), \"component\", \"Pi reporting\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"sse_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) or (max by (tenant) (sse_clients_active{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", service_name=\"quicc-main\"}) > bool 0)))[7d:5m]), \"component\", \"Pi to main link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) (printer_status{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m]), \"component\", \"Printers (all up)\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"floor_tablets_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) > bool 0))[7d:5m]), \"component\", \"Tablets (any connected)\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m]), \"component\", \"POS link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_softtouch_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m]), \"component\", \"SoftTouch\", \"\", \"\")",
+          "expr": "label_replace(label_replace(clamp_max(count_over_time((max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[7d:5m]) / (floor((time() - min_over_time(timestamp(max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[7d:5m])) / 300) + 1), 1), \"tenant\", \"(all stores)\", \"\", \"\"), \"component\", \"main\", \"\", \"\") or label_replace(clamp_max(count_over_time((max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m]) / (floor((time() - min_over_time(timestamp(max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m])) / 300) + 1), 1), \"component\", \"Pi reporting\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"sse_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) or (max by (tenant) (sse_clients_active{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", service_name=\"quicc-main\"}) > bool 0)))[7d:5m]), \"component\", \"Pi to main link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) (printer_status{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m]), \"component\", \"Printers (all up)\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"floor_tablets_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) > bool 0))[7d:5m]), \"component\", \"Tablets (any connected)\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[7d:5m]), \"component\", \"POS link\", \"\", \"\")",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -815,7 +754,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "label_replace(label_replace(clamp_max(count_over_time((max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[30d:5m]) / (floor((time() - min_over_time(timestamp(max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[30d:5m])) / 300) + 1), 1), \"tenant\", \"(all stores)\", \"\", \"\"), \"component\", \"main\", \"\", \"\") or label_replace(clamp_max(count_over_time((max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m]) / (floor((time() - min_over_time(timestamp(max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m])) / 300) + 1), 1), \"component\", \"Pi reporting\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"sse_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) or (max by (tenant) (sse_clients_active{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", service_name=\"quicc-main\"}) > bool 0)))[30d:5m]), \"component\", \"Pi to main link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) (printer_status{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m]), \"component\", \"Printers (all up)\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"floor_tablets_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) > bool 0))[30d:5m]), \"component\", \"Tablets (any connected)\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m]), \"component\", \"POS link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_softtouch_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m]), \"component\", \"SoftTouch\", \"\", \"\")",
+          "expr": "label_replace(label_replace(clamp_max(count_over_time((max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[30d:5m]) / (floor((time() - min_over_time(timestamp(max({__name__=~\"main_info(_ratio)?|orders_unacked|outbox_events_pending|sse_clients_active\", deployment_environment=\"$env\", service_name=\"quicc-main\"}))[30d:5m])) / 300) + 1), 1), \"tenant\", \"(all stores)\", \"\", \"\"), \"component\", \"main\", \"\", \"\") or label_replace(clamp_max(count_over_time((max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m]) / (floor((time() - min_over_time(timestamp(max by (tenant) ({__name__=~\"agent_info(_ratio)?|agent_disk_free(_bytes)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m])) / 300) + 1), 1), \"component\", \"Pi reporting\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"sse_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) or (max by (tenant) (sse_clients_active{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", service_name=\"quicc-main\"}) > bool 0)))[30d:5m]), \"component\", \"Pi to main link\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) (printer_status{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m]), \"component\", \"Printers (all up)\", \"\", \"\") or label_replace(avg_over_time(((max by (tenant) ({__name__=~\"floor_tablets_connected(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}) > bool 0))[30d:5m]), \"component\", \"Tablets (any connected)\", \"\", \"\") or label_replace(avg_over_time((min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}))[30d:5m]), \"component\", \"POS link\", \"\", \"\")",
           "legendFormat": "",
           "range": false,
           "instant": true,
@@ -1113,21 +1052,10 @@
             "uid": "prometheus"
           },
           "expr": "min by (tenant) ({__name__=~\"hub_link_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"})",
-          "legendFormat": "{{tenant}} POS link",
+          "legendFormat": "{{tenant}} Hub link",
           "range": true,
           "instant": false,
           "refId": "F"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "min by (tenant) ({__name__=~\"hub_softtouch_up(_ratio)?\", deployment_environment=\"$env\", tenant=~\"${store:regex}|\"})",
-          "legendFormat": "{{tenant}} SoftTouch",
-          "range": true,
-          "instant": false,
-          "refId": "G"
         }
       ],
       "fieldConfig": {
@@ -1225,7 +1153,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "((sum by (tenant) (increase(orders_print_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[10m]))) > 0) * 0 + 1",
+          "expr": "(((sum by (tenant) (increase(orders_print_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[10m]))) >= 2) or (((sum by (tenant) (increase(orders_print_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[10m]))) > 0) and on (tenant) ((count by (tenant) (max_over_time(printer_status{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[2m]) == 0)) > 0))) * 0 + 1",
           "legendFormat": "{{tenant}} print failed",
           "range": true,
           "instant": false,
@@ -1269,22 +1197,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "((sum by (tenant) (increase(orders_persist_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[10m]))) > 0) * 0 + 1",
-          "legendFormat": "{{tenant}} save failed",
-          "range": true,
-          "instant": false,
-          "refId": "E"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
           "expr": "((sum by (tenant) (increase(outbox_events_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[10m]))) > 0) * 0 + 1",
           "legendFormat": "{{tenant}} outbox dispatch failing",
           "range": true,
           "instant": false,
-          "refId": "F"
+          "refId": "E"
         },
         {
           "datasource": {
@@ -1295,7 +1212,7 @@
           "legendFormat": "{{tenant}} outbox stuck 15m",
           "range": true,
           "instant": false,
-          "refId": "G"
+          "refId": "F"
         },
         {
           "datasource": {
@@ -1306,7 +1223,7 @@
           "legendFormat": "{{tenant}} floor sync stuck 15m",
           "range": true,
           "instant": false,
-          "refId": "H"
+          "refId": "G"
         },
         {
           "datasource": {
@@ -1317,7 +1234,29 @@
           "legendFormat": "{{tenant}} SD-card errors",
           "range": true,
           "instant": false,
-          "refId": "I"
+          "refId": "H"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((sum by (tenant) (increase(orders_placements_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", result=\"expired\"}[10m]) or increase(orders_placements_sweeps_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", action=~\"expired|parked_expired\"}[10m]))) > 0) * 0 + 1",
+          "legendFormat": "{{tenant}} online order expired unplaced",
+          "range": true,
+          "instant": false,
+          "refId": "J"
+        },
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus"
+          },
+          "expr": "((sum by (tenant) (increase(orders_placements_sweeps_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\", action=\"voided\"}[10m]))) > 0) * 0 + 1",
+          "legendFormat": "{{tenant}} online order voided by the sweeper",
+          "range": true,
+          "instant": false,
+          "refId": "K"
         }
       ],
       "fieldConfig": {
@@ -1419,55 +1358,11 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(increase(orders_rejected_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "online rejected",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(orders_cast_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "unroutable (DLQ)",
-          "range": true,
-          "instant": false,
-          "refId": "B"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(sqs_receive_errors_total{deployment_environment=\"$env\"}[$__interval]))",
-          "legendFormat": "SQS receive errors",
-          "range": true,
-          "instant": false,
-          "refId": "C"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(orders_persist_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "save failed",
-          "range": true,
-          "instant": false,
-          "refId": "D"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
           "expr": "sum(increase(outbox_events_failed_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
           "legendFormat": "outbox failed",
           "range": true,
           "instant": false,
-          "refId": "E"
+          "refId": "A"
         },
         {
           "datasource": {
@@ -1478,7 +1373,7 @@
           "legendFormat": "no Pi listening",
           "range": true,
           "instant": false,
-          "refId": "F"
+          "refId": "B"
         },
         {
           "datasource": {
@@ -1489,7 +1384,7 @@
           "legendFormat": "re-sent to Pi",
           "range": true,
           "instant": false,
-          "refId": "G"
+          "refId": "C"
         },
         {
           "datasource": {
@@ -1500,7 +1395,7 @@
           "legendFormat": "command timeout",
           "range": true,
           "instant": false,
-          "refId": "H"
+          "refId": "D"
         },
         {
           "datasource": {
@@ -1511,7 +1406,7 @@
           "legendFormat": "command, Pi offline",
           "range": true,
           "instant": false,
-          "refId": "I"
+          "refId": "E"
         },
         {
           "datasource": {
@@ -1522,7 +1417,7 @@
           "legendFormat": "floor event rejected",
           "range": true,
           "instant": false,
-          "refId": "J"
+          "refId": "F"
         },
         {
           "datasource": {
@@ -1533,7 +1428,7 @@
           "legendFormat": "floor event send error",
           "range": true,
           "instant": false,
-          "refId": "K"
+          "refId": "G"
         },
         {
           "datasource": {
@@ -1544,29 +1439,7 @@
           "legendFormat": "print failed",
           "range": true,
           "instant": false,
-          "refId": "L"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(hub_poll_errors_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "hub poll error",
-          "range": true,
-          "instant": false,
-          "refId": "M"
-        },
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum(increase(hub_mapping_misses_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "hub mapping miss",
-          "range": true,
-          "instant": false,
-          "refId": "N"
+          "refId": "H"
         }
       ],
       "fieldConfig": {
@@ -1640,7 +1513,7 @@
           "refId": "A",
           "queryType": "range",
           "legendFormat": "{{service_name}}",
-          "expr": "sum by (service_name) (count_over_time({deployment_environment=\"$env\", service_name=~\"quicc-(online|main|agent|hub)\"} | detected_level=~\"error|fatal|panic\" | tenant=~\"${store:regex}|\" [$__auto]))"
+          "expr": "sum by (service_name) (count_over_time({deployment_environment=\"$env\", service_name=~\"quicc-(main|agent|hub)\"} | detected_level=~\"error|fatal|panic\" | tenant=\"\" or tenant=~\"${store:regex}\" [$__auto]))"
         }
       ],
       "fieldConfig": {
@@ -1924,156 +1797,6 @@
         "x": 16,
         "y": 45,
         "w": 8,
-        "h": 8
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Hub writes by outcome",
-      "description": "SoftTouch writes by kind, mode and result. Errors in live mode mean POS data is not being updated; shadow-mode rows are dry runs.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (kind, mode, result) (increase(hub_writes_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "{{kind}} {{mode}} {{result}}",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 2,
-            "fillOpacity": 70,
-            "showPoints": "never",
-            "spanNulls": false,
-            "barAlignment": 0,
-            "gradientMode": "none",
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            },
-            "axisSoftMin": 0
-          },
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "interval": "15m",
-      "id": 22,
-      "gridPos": {
-        "x": 0,
-        "y": 53,
-        "w": 12,
-        "h": 8
-      }
-    },
-    {
-      "type": "timeseries",
-      "title": "Hub checks pulled",
-      "description": "SoftTouch checks the hub saw, by result (pulled, skipped, withdrawn). Pulled dropping to 0 in open hours means the POS feed stopped.",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "prometheus"
-      },
-      "targets": [
-        {
-          "datasource": {
-            "type": "prometheus",
-            "uid": "prometheus"
-          },
-          "expr": "sum by (result) (increase(hub_checks_pulled_total{deployment_environment=\"$env\", tenant=~\"${store:regex}|\"}[$__interval]))",
-          "legendFormat": "{{result}}",
-          "range": true,
-          "instant": false,
-          "refId": "A"
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "short",
-          "custom": {
-            "drawStyle": "bars",
-            "lineWidth": 2,
-            "fillOpacity": 70,
-            "showPoints": "never",
-            "spanNulls": false,
-            "barAlignment": 0,
-            "gradientMode": "none",
-            "stacking": {
-              "mode": "normal",
-              "group": "A"
-            },
-            "axisSoftMin": 0
-          },
-          "color": {
-            "mode": "palette-classic"
-          },
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              }
-            ]
-          },
-          "decimals": 0
-        },
-        "overrides": []
-      },
-      "options": {
-        "legend": {
-          "displayMode": "list",
-          "placement": "bottom",
-          "showLegend": true,
-          "calcs": []
-        },
-        "tooltip": {
-          "mode": "multi",
-          "sort": "desc"
-        }
-      },
-      "interval": "15m",
-      "id": 23,
-      "gridPos": {
-        "x": 12,
-        "y": 53,
-        "w": 12,
         "h": 8
       }
     }
