@@ -197,29 +197,33 @@ groups:
             datasourceUid: __expr__
             model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
 
-      # 10 — floor sync stalled: the agent holds floor changes (accepts, ready,
-      #      drivers…) it hasn't been able to push to main for 15 min. The floor
+      # 10 — floor sync stalled: the agent holds a floor change (accepts, ready,
+      #      drivers…) it hasn't been able to push to main for 15 min (older than
+      #      FLOOR_SYNC_AGE_SECONDS = 600, and still so 5 min later). The floor
       #      keeps working; main (and later customer tracking) is stale until it
-      #      catches up.
+      #      catches up. The oldest change's AGE, never how many wait: the count is
+      #      1 whenever a sample catches a change mid-send, and max_over_time added
+      #      two such samples 6 min apart up to a false page (ISS-477, 2026-12-22).
       - uid: quicc-floor-sync-stalled
         title: agent floor changes not reaching main
         condition: C
-        for: 15m
+        for: 5m
         labels: { team: orders, module: agent, severity: warn }
         annotations:
-          summary: "The Pi reports {{ printf \"%.0f\" $values.A.Value }} floor change(s) waiting to reach main for 15m+ (floor.sync.backlog)."
+          summary: "The oldest floor change on the Pi has waited {{ printf \"%.0f\" $values.A.Value }}s to reach main (floor.sync.oldest_age)."
           serving: *serving
         noDataState: OK
         execErrState: Error
         data:
           - refId: A
-            relativeTimeRange: { from: 600, to: 0 }
+            relativeTimeRange: { from: 300, to: 0 }
             datasourceUid: prometheus
-            model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant) (max_over_time(floor_sync_backlog[10m]))" }
+            model: { refId: A, instant: true, expr: "max by (deployment_environment, tenant) (floor_sync_oldest_age_seconds)" }
           - *serving_query
           - refId: C
             datasourceUid: __expr__
-            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [0] } } ] }
+            # FLOOR_SYNC_AGE_SECONDS = 600
+            model: { refId: C, type: threshold, expression: A, conditions: [ { evaluator: { type: gt, params: [600] } } ] }
 
       # 10b — the store is slow to pick orders up (CARD-124): the p95 of placed → picked up (main's
       #       orders.pickup.latency: from the order's start, a scheduled order from the moment the Pi
@@ -503,7 +507,7 @@ groups:
 
       # Waits for CM-9. Money stuck on the Pi while it can still report (an
       # internet drop stops the telemetry too, so it can't fire for that).
-      # Until CM-9 ships, quicc-floor-sync-stalled (backlog > 0 for 15 min)
+      # Until CM-9 ships, quicc-floor-sync-stalled (oldest change > 15 min)
       # covers it for every event type.
       - uid: quicc-counter-sync-age
         title: counter money waiting on the Pi too long

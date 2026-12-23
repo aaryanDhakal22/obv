@@ -472,7 +472,7 @@ move through any module, your phone buzzes.**
   |---|---|---|
   | counter order with no kitchen ticket | Pi logs `Counter order: no kitchen ticket printed` / `Counter change ticket not printed` in 10 min ≥ `COUNTER_TICKET_MISSES_PAGE` (2), or 1 while a printer has been down `PRINTER_DOWN_FOR`; `for: 1m` | Loki (agent) + Prometheus |
   | counter money event refused by main | main answered `invalid`/`not_found` to a money event (order.placed / payment / void / changed, drawer.*, z.report), or the Pi parked one, in 10 min > `COUNTER_MONEY_REFUSALS_MAX` | main `floor_events_received_total` + agent `floor_events_sent_total{result="parked"}` |
-  | counter money waiting on the Pi too long | *waits CM-9*: `floor_sync_oldest_age_seconds{class="money"}` > `COUNTER_SYNC_AGE_SECONDS` for 2 min. Today `agent floor changes not reaching main` (backlog > 0 for 15 min) covers it for every event | agent |
+  | counter money waiting on the Pi too long | *waits CM-9*: `floor_sync_oldest_age_seconds{class="money"}` > `COUNTER_SYNC_AGE_SECONDS` for 2 min. Today `agent floor changes not reaching main` (`floor_sync_oldest_age_seconds` of any class > 600 for 5 min) covers it for every event | agent |
   | counter terminal disconnected from the Pi | *waits CM-2*: `terminal_connected{device}` < 1 for `COUNTER_TERMINAL_GONE_FOR`, only while the store is open (`hours=opening` → `store-closed` mute timing) | agent |
   | counter payments failing | *waits CM-4*: `terminal_payments_total{result!~"ok\|duplicate\|manager_required"}` in 10 min > `COUNTER_PAYMENT_ERRORS_MAX` | agent |
   | counter Z report or close batch failed | Pi logs `z report: build failed` / `doesn't balance` / `list pending failed` / `Batch auto-close failed` in 30 min > `COUNTER_CLOSE_ERRORS_MAX` (CM-10 replaces the log match) | Loki (agent) |
@@ -498,6 +498,7 @@ move through any module, your phone buzzes.**
   | `PRINTER_DOWN_FOR` | 2m | a printer counts as down (rules, Counter *Printers down*, Reliability's alert timeline) only with no reachable check for this long: short blips never page (owner 2026-11-12) |
   | `COUNTER_MONEY_REFUSALS_MAX` | 0 | money events main may refuse (or the Pi park) in 10 min |
   | `COUNTER_SYNC_AGE_SECONDS` | 600 | oldest money event still on the Pi before it pages |
+  | `FLOOR_SYNC_AGE_SECONDS` | 600 | the oldest floor change of any class still on the Pi, for 5 min more, before *agent floor changes not reaching main* pages (its age, not the count: ISS-477) |
   | `COUNTER_TERMINAL_GONE_FOR` | 5m | how long a terminal may be off the Pi while the store is open (the rule's `for`) |
   | `COUNTER_PAYMENT_ERRORS_MAX` | 2 | failed payments allowed in 10 min (pages on the 3rd) |
   | `COUNTER_CLOSE_ERRORS_MAX` | 0 | Z / close error lines allowed in 30 min |

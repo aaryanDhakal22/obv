@@ -250,6 +250,53 @@ def test_the_serving_query_and_the_telemetry_queries_over_made_up_series(tmp_pat
     assert r.returncode == 0, f"promtool test rules:\n{r.stdout}{r.stderr}"
 
 
+# ------------------------------------------------------------------------------- floor changes not reaching main (ISS-477)
+
+def _as_prometheus_alert(uid: str) -> dict:
+    """A Grafana rule (query A, threshold C, `for`) as the Prometheus alert that fires at the same times."""
+    r = next(x for x in home_rules() if x["uid"] == uid)
+    a = next(d for d in r["data"] if d["refId"] == "A")["model"]["expr"]
+    ev = next(d for d in r["data"] if d["refId"] == "C")["model"]["conditions"][0]["evaluator"]
+    assert ev["type"] == "gt", ev
+    return {"alert": "R", "expr": f"({a}) > {ev['params'][0]}", "for": r["for"]}
+
+
+@needs_docker
+def test_floor_changes_caught_mid_send_do_not_page_and_a_stuck_one_does(tmp_path):
+    """ISS-477. 2026-12-22, prod: floor_sync_backlog was 1 in three single 30 s samples (15:50:00, 16:28:00, 16:34:30;
+    the oldest change 45, 66 and 133 ms old) and 0 in between, and the owner's phone said "waiting to reach main for
+    15m+" at 16:44: the rule's max_over_time held each sample for 10 min. Those very samples must never page; a change
+    that really stays on the Pi pages 15 to 17 min after it was made, whatever its class."""
+    (tmp_path / "r.yaml").write_text(yaml.safe_dump(
+        {"groups": [{"name": "g", "interval": "30s", "rules": [_as_prometheus_alert("quicc-floor-sync-stalled")]}]}, width=10_000))
+    who = 'deployment_environment="prod", tenant="lombardis"'
+
+    def series(name: str, values: list[float], more: str = "") -> dict:
+        return {"series": f"{name}{{{who}{more}}}", "values": " ".join(str(v) for v in values)}
+
+    n = 180  # 90 min of 30 s samples; the first is 15:45:00
+    blips = {10: 0.045, 86: 0.066, 99: 0.133}
+    calm = [series("floor_sync_backlog", [1 if i in blips else 0 for i in range(n)]),
+            series("floor_sync_oldest_age_seconds", [blips.get(i, 0) for i in range(n)], ', class="floor"'),
+            series("floor_sync_oldest_age_seconds", [0] * n, ', class="money"')]
+    firing = {"exp_labels": {"deployment_environment": "prod", "tenant": "lombardis"}}
+    tests = [{"interval": "30s", "input_series": calm, "alert_rule_test": [
+        {"eval_time": f"{m}m", "alertname": "R", "exp_alerts": []} for m in range(0, 90)]}]
+    for cls, other in (("floor", "money"), ("money", "floor")):
+        since = 20  # a change made at minute 10 never leaves the Pi
+        stuck = [series("floor_sync_backlog", [0 if i < since else 1 for i in range(n)]),
+                 series("floor_sync_oldest_age_seconds", [max(0, i - since) * 30 for i in range(n)], f', class="{cls}"'),
+                 series("floor_sync_oldest_age_seconds", [0] * n, f', class="{other}"')]
+        tests.append({"interval": "30s", "input_series": stuck, "alert_rule_test": [
+            {"eval_time": "24m", "alertname": "R", "exp_alerts": []},
+            {"eval_time": "27m", "alertname": "R", "exp_alerts": [firing]},
+            {"eval_time": "80m", "alertname": "R", "exp_alerts": [firing]}]})
+    (tmp_path / "t.yaml").write_text(yaml.safe_dump({"rule_files": ["r.yaml"], "evaluation_interval": "30s", "tests": tests},
+                                                    width=10_000))
+    r = run_promtool(tmp_path, "test", "rules", "t.yaml")
+    assert r.returncode == 0, f"promtool test rules:\n{r.stdout}{r.stderr}"
+
+
 # ------------------------------------------------------------------------------------------------ a real Grafana
 
 

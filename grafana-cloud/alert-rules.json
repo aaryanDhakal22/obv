@@ -37,14 +37,14 @@
             {
               "refId": "A",
               "relativeTimeRange": {
-                "from": 600,
+                "from": 300,
                 "to": 0
               },
               "datasourceUid": "grafanacloud-prom",
               "model": {
                 "refId": "A",
                 "instant": true,
-                "expr": "max by (deployment_environment, tenant) (max_over_time(floor_sync_backlog[10m]))",
+                "expr": "max by (deployment_environment, tenant) (floor_sync_oldest_age_seconds)",
                 "datasource": {
                   "type": "prometheus",
                   "uid": "grafanacloud-prom"
@@ -80,7 +80,7 @@
                     "evaluator": {
                       "type": "gt",
                       "params": [
-                        0
+                        600
                       ]
                     }
                   }
@@ -90,7 +90,7 @@
           ],
           "noDataState": "OK",
           "execErrState": "Alerting",
-          "for": "15m",
+          "for": "5m",
           "labels": {
             "team": "orders",
             "module": "agent",
@@ -98,7 +98,7 @@
             "deployment_environment": "prod"
           },
           "annotations": {
-            "summary": "The Pi reports {{ printf \"%.0f\" $values.A.Value }} floor change(s) waiting to reach main for 15m+ (floor.sync.backlog).",
+            "summary": "The oldest floor change on the Pi has waited {{ printf \"%.0f\" $values.A.Value }}s to reach main (floor.sync.oldest_age).",
             "serving": "{{ $s := index $values \"S\" }}{{ if eq $s.Value 1.0 }}Serving prod: home.{{ else if eq $s.Value 2.0 }}Serving prod: the box (the cloud standby).{{ else if eq $s.Value 3.0 }}Serving prod: home and the box both report serving (a change-over).{{ else }}Serving prod: not known here (no lease.serving from prod main for 3 min): see https://main.quiccpos.com/status.{{ end }}"
           },
           "isPaused": false
