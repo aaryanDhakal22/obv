@@ -137,9 +137,22 @@ services:
       - prometheus
 
   grafana:
-    image: grafana/grafana:11.4.0
+    # 13.2: the minor the homelab's hub runs, which loads the same rules and dashboards. 11.4 had HIGH advisories
+    # (ISS-312). tests/test_observability.py starts this image on the real provisioning.
+    image: grafana/grafana:13.2.9
     container_name: quicc-grafana
     restart: unless-stopped
+    # ISS-306: a new database takes this password once; a plain `docker compose up` without Doppler would open a public
+    # Grafana as admin / admin. `task up` asks check-secrets.sh first; this holds however it is started.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        case "$${GF_SECURITY_ADMIN_PASSWORD:-}" in
+          ""|admin) echo "grafana: REFUSED to start: no GRAFANA_ADMIN_PASSWORD (start it with task up: Doppler obv)" >&2; exit 1 ;;
+        esac
+        exec /run.sh "$$@"
+      - grafana
     environment:
       # Public-facing root URL so Grafana generates correct absolute links.
       GF_SERVER_ROOT_URL: "${GRAFANA_ROOT_URL:-http://localhost:3001/}"

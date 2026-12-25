@@ -93,3 +93,32 @@ def test_home_collector_refuses_an_empty_otlp_token():
     assert r.returncode != 0 and "no bearer token provided" in (r.stdout + r.stderr)
     r = otelcol_validate([HOME_CFG, CLOUD_CFG], {"OTLP_BEARER_TOKEN": TOKEN})
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("password, starts", [(None, False), ("", False), ("admin", False), ("a-long-random-secret-value", True)])
+def test_grafana_itself_refuses_the_default_password_however_it_is_started(tmp_path, password, starts):
+    """ISS-306: a plain `docker compose up` never asks check-secrets.sh. The container's own entrypoint does."""
+    grafana = yaml.safe_load((OBS / "docker-compose.yml").read_text())["services"]["grafana"]
+    sh, dash_c, script, arg0 = grafana["entrypoint"]
+    ran = tmp_path / "run.sh"
+    ran.write_text("#!/bin/sh\necho started\n")
+    ran.chmod(0o755)
+    script = script.replace("$$", "$").replace("exec /run.sh", f"exec {ran}")
+    assert str(ran) in script, "it ends in the image's own start script"
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), **({} if password is None else {"GF_SECURITY_ADMIN_PASSWORD": password})}
+    r = subprocess.run([sh, dash_c, script, arg0], capture_output=True, text=True, timeout=30, env=env)
+    assert (r.returncode == 0 and "started" in r.stdout) == starts, r.stdout + r.stderr
+    assert starts or "REFUSED" in r.stderr
+
+
+def test_every_start_command_in_the_readme_asks_the_guard_first():
+    lines = [ln for ln in (OBS / "README.md").read_text().splitlines() if "doppler run --" in ln and "compose up" in ln]
+    assert lines and all("./check-secrets.sh && docker compose up" in ln for ln in lines), lines
+
+
+@needs_docker
+def test_the_grafana_image_still_starts_through_run_sh():
+    image = yaml.safe_load((OBS / "docker-compose.yml").read_text())["services"]["grafana"]["image"]
+    subprocess.run(["docker", "pull", "-q", image], capture_output=True, timeout=900)
+    r = subprocess.run(["docker", "image", "inspect", "-f", "{{json .Config.Entrypoint}}", image], capture_output=True, text=True, timeout=60)
+    assert r.stdout.strip() == '["/run.sh"]', r.stdout + r.stderr

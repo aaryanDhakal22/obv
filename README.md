@@ -175,7 +175,7 @@ git pull
 docker run --rm -v "$PWD/loki.yaml:/etc/loki/loki.yaml:ro" grafana/loki:3.3.2 -config.file=/etc/loki/loki.yaml -verify-config
 # 2. recreate Loki (new limits + the detail label) and the Collector (its config is unchanged; recreated so the
 #    pipeline reconnects cleanly to the new Loki); secrets from obv as `task up` does
-DOPPLER_TOKEN=$(cat .doppler-obv-token) doppler run -- docker compose up -d loki otel-collector
+DOPPLER_TOKEN=$(cat .doppler-obv-token) doppler run -- sh -c './check-secrets.sh && docker compose up -d loki otel-collector'
 #    loki.yaml is a mounted file: `up -d` leaves a running Loki as it is when only that file changed (2026-11-18:
 #    "Running", still on the old limits). Restart it so it reads the new file:
 docker compose restart loki otel-collector
@@ -323,6 +323,9 @@ Home's Grafana pages through home. When home is down that is silent, so the same
   service-account token (Administration > Users and access > Service accounts, role Editor; UNKNOWN: the exact menu
   wording, read it off the stack). With `GRAFANA=https://<stack>.grafana.net`, `TOKEN=<token>`, and the app token / user key
   of the Pushover app already used at home (`PUSHOVER_APP_TOKEN`, `PUSHOVER_USER_KEY`; they never go in the repo):
+  0. **Data first, then rules** (ISS-329): the collectors hold the `GRAFANA_CLOUD_*` pair and `main_info{deployment_environment="prod"}`
+     shows in the stack's Explore. A silence rule on an empty stack is true at once and pages every hour. `apply.py` asks this itself
+     and applies nothing without it. The hub on the NAS / loki the same: prod's series first, then its rules.
   1. The folder: `POST $GRAFANA/api/folders` body `{"uid":"quicc-prod","title":"Quicc prod"}`.
   2. The contact point: `jq '.contactPoint' grafana-cloud/alert-rules.json | envsubst | curl -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' $GRAFANA/api/v1/provisioning/contact-points -d @-`
      (type `pushover`; its fields are apiToken, userKey, priority, sound; the same fields as home's `contactpoints.yaml`).
@@ -403,7 +406,7 @@ docker run --rm --entrypoint promtool -v "$PWD/prometheus-longterm:/w" -w /w $IM
 docker run --rm --entrypoint promtool -v "$PWD/prometheus-longterm:/w" -w /w $IMG check rules efficiency.rules.yaml
 docker run --rm --entrypoint promtool -v "$PWD/prometheus-longterm:/w" -w /w $IMG test rules efficiency.test.yaml
 # start it (new volume prometheus_longterm_data) and let Grafana see the new datasource + dashboard
-DOPPLER_TOKEN=$(cat .doppler-obv-token) doppler run -- docker compose up -d prometheus-longterm grafana
+DOPPLER_TOKEN=$(cat .doppler-obv-token) doppler run -- sh -c './check-secrets.sh && docker compose up -d prometheus-longterm grafana'
 # checks
 curl -s localhost:9091/-/ready                                              # "Prometheus Server is Ready."
 curl -s localhost:9091/api/v1/rules | grep -o '"health":"[a-z]*"' | sort | uniq -c   # 30, "unknown" until the first hour, then "ok"
