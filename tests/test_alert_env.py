@@ -67,6 +67,20 @@ def test_only_prod_reaches_a_phone():
             f"a route to {r['receiver']} does not group by the environment: its title could read ENV?"
 
 
+def test_a_silent_telemetry_path_is_not_paged_every_hour_and_everything_else_still_is():
+    """ISS-330: "prod telemetry not reaching home" stands for as long as the cloud box serves; it paged every hour."""
+    def lands(labels: dict) -> dict:
+        """The first route whose matchers all fit (Grafana's rule for routes without `continue`)."""
+        return next(r for r in POLICIES["policies"][0]["routes"]
+                    if all(op == "=" and labels.get(k) == v for k, op, v in r["object_matchers"]))
+    home = yaml.safe_load((ALERTING / "rules.yaml").read_text())
+    rules = {r["uid"]: {"deployment_environment": "prod", **r["labels"]} for g in home["groups"] for r in g["rules"]}
+    quiet = {uid for uid, lb in rules.items() if lands(lb)["repeat_interval"] == "12h"}
+    assert quiet == {"quicc-telemetry-silent"}
+    assert all(lands(lb)["repeat_interval"] == "1h" for uid, lb in rules.items() if uid not in quiet)
+    assert lands(rules["quicc-telemetry-silent"])["receiver"] in pushover_receivers(), "it is still paged"
+
+
 def test_the_cloud_pages_prod_only_and_names_it():
     for grp in CLOUD["ruleGroups"]:
         for r in grp["rules"]:

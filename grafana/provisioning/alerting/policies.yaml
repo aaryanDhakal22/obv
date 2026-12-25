@@ -22,6 +22,18 @@ policies:
         group_wait: 30s
         group_interval: 2m
         repeat_interval: 1h
+      # Telemetry only (module=telemetry: "prod telemetry not reaching home"): said once, then twice a day, not every
+      # hour. While the cloud box serves, prod's telemetry goes to Grafana Cloud and this stands for as long as that
+      # takes (ISS-330): the box pages its own takeover. Above the plain prod route (first match wins).
+      - receiver: pushover-orders
+        object_matchers:
+          - ["team", "=", "orders"]
+          - ["deployment_environment", "=", "prod"]
+          - ["module", "=", "telemetry"]
+        group_by: ["deployment_environment", "tenant", "module", "alertname"]
+        group_wait: 30s
+        group_interval: 2m
+        repeat_interval: 12h
       - receiver: pushover-orders
         object_matchers:
           - ["team", "=", "orders"]
