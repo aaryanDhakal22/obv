@@ -2,7 +2,10 @@
 """Apply grafana-cloud/alert-rules.json to the Grafana Cloud stack (the README's owner step 2 and 3, automated).
 
     DOPPLER: obv/prd holds GRAFANA_CLOUD_API_TOKEN (a service-account token, glsa_), PUSHOVER_APP_TOKEN, PUSHOVER_USER_KEY.
-    python3 grafana-cloud/apply.py [--url https://quiccpos.grafana.net] [--dry-run]
+    python3 grafana-cloud/apply.py [--url https://quiccpos.grafana.net] [--dry-run] [--no-data-ok]
+
+- first: does prod's data arrive there? Rules put onto an empty stack page at once and every hour (ISS-329: "nothing from
+  prod" is true). None in the last hour, or not readable = nothing is applied (exit 4); --no-data-ok applies all the same;
 
 - each rule group: PUT /api/v1/provisioning/folder/<folderUid>/rule-groups/<title> (replaces the group: a rule left out of
   the file leaves the stack, e.g. cloud-main-silent / cloud-silence-pi after CARD-480);
@@ -47,10 +50,26 @@ def call(url: str, token: str, method: str, path: str, body=None):
         return e.code, e.read().decode()[:300]
 
 
+DATA_QUERY = 'count(last_over_time(main_info{deployment_environment="prod"}[1h]))'
+
+
+def prod_data(url: str, token: str, doc: dict) -> tuple[bool, str]:
+    """(prod's main.info reached the stack within the hour, words), asked of the datasource the rules read."""
+    uid = next(d["datasourceUid"] for g in doc["ruleGroups"] for r in g["rules"] for d in r["data"] if d["datasourceUid"] != "__expr__")
+    st, out = call(url, token, "GET", f"/api/datasources/proxy/uid/{uid}/api/v1/query?query={urllib.parse.quote(DATA_QUERY)}")
+    if st != 200 or not isinstance(out, dict) or out.get("status") != "success":
+        return False, f"prod's data could not be looked up on the stack ({st}: {str(out)[:160]})"
+    rows = out["data"]["result"]
+    if not rows or float(rows[0]["value"][1]) < 1:
+        return False, "no main_info from prod reached the stack in the last hour: every silence rule would page at once"
+    return True, "prod's data arrives"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default=DEFAULT_URL)
     ap.add_argument("--dry-run", action="store_true")
+    ap.add_argument("--no-data-ok", action="store_true", help="put the rules on a stack prod does not send to yet")
     a = ap.parse_args(argv)
     doc = json.loads(RULES.read_text())
     token = secret("GRAFANA_CLOUD_API_TOKEN")
@@ -58,6 +77,11 @@ def main(argv=None) -> int:
     if st != 200 or not isinstance(health, dict) or "database" not in health:
         print(f"apply: the stack is not ready ({st}: {health}); a free stack wakes in a minute or two, run again")
         return 3
+    there, words = prod_data(a.url, token, doc)
+    print(f"apply: {words}")
+    if not there and not a.no_data_ok:
+        print("apply: nothing applied. Data first, then rules (README \"Paging from outside\"); --no-data-ok applies them all the same")
+        return 4
     ok = True
     for g in doc["ruleGroups"]:
         path = f"/api/v1/provisioning/folder/{g['folderUid']}/rule-groups/{urllib.parse.quote(g['title'], safe='')}"
